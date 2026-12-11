@@ -2634,16 +2634,13 @@
     const maxSales=sizes.length?Math.max(...sizes.map(s=>s.totalSales),1):1;
     const totalSales=sizes.reduce((a,s)=>a+s.totalSales,0);
     const totalStock=sizes.reduce((a,s)=>a+(typeof s.imsStock==='number'?s.imsStock:0),0);
-    const salePrice=sizes.find(s=>s.salePrice)?.salePrice||0;
     const cost=sizes.find(s=>s.cost)?.cost||0;
-    const margin=(salePrice&&cost)?((salePrice-cost)/salePrice*100):null;
     let html=`<div class="modal-summary">
       <div class="summary-chip"><div class="summary-chip-label">Total Sales (${imsWinLabel()})</div><div class="summary-chip-value">${fmt(totalSales)}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Sizes Found</div><div class="summary-chip-value">${sizes.length}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Total IMS Stock</div><div class="summary-chip-value">${fmt(totalStock)}</div></div>
-      <div class="summary-chip"><div class="summary-chip-label">Sale Price</div><div class="summary-chip-value">${fmtRs(salePrice)}</div></div>
-      <div class="summary-chip"><div class="summary-chip-label">Cost</div><div class="summary-chip-value">${fmtRs(cost)}</div></div>
-      ${margin!==null?`<div class="summary-chip"><div class="summary-chip-label">Margin</div><div class="summary-chip-value" style="color:${margin>=40?'var(--green)':margin>=20?'var(--yellow)':'var(--red)'}">${margin.toFixed(1)}%</div></div>`:''}
+      <div class="summary-chip"><div class="summary-chip-label">Cost per unit</div><div class="summary-chip-value">${cost?fmtRs(cost):'—'}</div></div>
+      <div class="summary-chip"><div class="summary-chip-label">Total cost of units sold (${fmt(totalSales)} × ${cost?fmtRs(cost):'—'})</div><div class="summary-chip-value">${cost?fmtRs(Math.round(cost*totalSales)):'—'}</div></div>
     </div>`;
     if (!sizes.length) { html+='<div style="text-align:center;padding:40px;color:var(--muted)">No sales found in '+imsWinLabel()+'.</div>'; }
     else {

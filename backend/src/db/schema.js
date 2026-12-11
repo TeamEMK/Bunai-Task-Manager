@@ -1417,6 +1417,9 @@ const COLUMNS = [
   // variant ("S"). NULL = the line was read before the variant was kept; '' = a product with no variants.
   ['sfy_order_items', 'variant_title', `VARCHAR(120) NULL AFTER sku_name`],
   ['grns', 'challan_no', `VARCHAR(20) NOT NULL DEFAULT '' AFTER grn_no`],
+  ['grns', 'vendor_challan_no', `VARCHAR(60) NOT NULL DEFAULT '' AFTER challan_no`],
+  ['grns', 'vendor_invoice_no', `VARCHAR(60) NOT NULL DEFAULT '' AFTER vendor_challan_no`],
+  ['grns', 'colour', `VARCHAR(80) NOT NULL DEFAULT '' AFTER vendor_invoice_no`],
   ['grns', 'qc_status', `VARCHAR(12) NOT NULL DEFAULT 'Done' AFTER inward_source`],
   ['grns', 'qc_date', `DATE NULL AFTER qc_status`],
   ['grns', 'inward_source', `VARCHAR(12) NOT NULL DEFAULT '' AFTER inward_date`],

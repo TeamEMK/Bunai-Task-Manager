@@ -2375,7 +2375,12 @@
       <div class="form-group" id="grnQcWrap" style="max-width:170px;display:none"><label>QC done on</label><input type="date" id="grnQcDate"/></div>
       <div class="form-group" id="grnInwardWrap" style="max-width:200px"><label>Inward on (empty = from Unicommerce)</label><input type="date" id="grnInward"/></div>
     </div>
-    <div class="form-group"><label>Note (challan / invoice no. etc.)</label><input type="text" id="grnNote" maxlength="500"/></div>
+    <div class="form-row">
+      <div class="form-group"><label>Vendor's challan no.</label><input type="text" id="grnVChallan" maxlength="60" placeholder="e.g. 12351"/></div>
+      <div class="form-group"><label>Vendor invoice no.</label><input type="text" id="grnVInvoice" maxlength="60" placeholder="e.g. 230/2026-27"/></div>
+      <div class="form-group"><label>Colour</label><input type="text" id="grnColour" maxlength="80" placeholder="e.g. Off-white / Mustard"/></div>
+    </div>
+    <div class="form-group"><label>Note</label><input type="text" id="grnNote" maxlength="500"/></div>
     <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:8px 0">
       <div class="form-group" style="margin:0;flex:1;min-width:240px"><label>Style or SKU - to fill in all its sizes</label>
         <input type="text" id="grnStyleQ" placeholder="e.g. BUNA-IH-106" onkeydown="if(event.key==='Enter'){grnAddStyle();return false}"/></div>

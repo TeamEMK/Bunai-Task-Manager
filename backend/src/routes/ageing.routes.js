@@ -432,7 +432,7 @@ async function grnFromBody(b, stage) {
   const known = new Set((await db.rows(`SELECT sku FROM uni_items WHERE sku IN (${lines.map(() => '?').join(',')})`, lines.map(l => l.sku))).map(r => r.sku));
   const bad = lines.find(l => !known.has(l.sku));
   if (bad) throw httpError(400, 'No SKU "' + bad.sku + '" in the catalogue.');
-  return { vendor_id: vendor ? vendor.id : null, vendor_name: vendor ? vendor.vendor_name : '', receive_date: b.receive_date, inward_date: inward, note: clip(b.note, 500), lines };
+  return { vendor_id: vendor ? vendor.id : null, vendor_name: vendor ? vendor.vendor_name : '', receive_date: b.receive_date, inward_date: inward, note: clip(b.note, 500), vendor_challan_no: clip(b.vendor_challan_no, 60), vendor_invoice_no: clip(b.vendor_invoice_no, 60), colour: clip(b.colour, 80), lines };
 }
 
 async function writeGrnLines(id, lines) {
@@ -463,7 +463,7 @@ router.get('/ageing/grns', requireAuth, PAGE, asyncRoute(async (req, res) => {
 router.get('/ageing/grns/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const g = await db.one(
-    `SELECT id, grn_no, challan_no, qc_status, vendor_id, vendor_name, DATE_FORMAT(receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(inward_date, '%Y-%m-%d') inward_date, note, created_by_name
+    `SELECT id, grn_no, challan_no, vendor_challan_no, vendor_invoice_no, colour, qc_status, vendor_id, vendor_name, DATE_FORMAT(receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(inward_date, '%Y-%m-%d') inward_date, note, created_by_name
        FROM grns WHERE id = ?`, [id]);
   if (!g) throw httpError(404, 'That GRN is no longer on the list.');
   const lines = await db.rows(
@@ -480,9 +480,9 @@ router.post('/ageing/grns', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const name = await whoAmI(req);
   const no = stage === 'grn' ? await nextGrnNo() : '';
   const [ins] = await db.query(
-    `INSERT INTO grns (grn_no, vendor_id, vendor_name, receive_date, inward_date, qc_status, qc_date, note, created_by, created_by_name, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-    [no, g.vendor_id, g.vendor_name, g.receive_date, g.inward_date, stage === 'challan' ? 'Pending QC' : 'Done', stage === 'grn' ? todayIST() : null, g.note, req.session.userId, name]);
+    `INSERT INTO grns (grn_no, vendor_id, vendor_name, receive_date, inward_date, qc_status, qc_date, note, vendor_challan_no, vendor_invoice_no, colour, created_by, created_by_name, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+    [no, g.vendor_id, g.vendor_name, g.receive_date, g.inward_date, stage === 'challan' ? 'Pending QC' : 'Done', stage === 'grn' ? todayIST() : null, g.note, g.vendor_challan_no, g.vendor_invoice_no, g.colour, req.session.userId, name]);
   if (stage === 'challan') await db.query('UPDATE grns SET challan_no = ? WHERE id = ?', ['CH-' + String(ins.insertId).padStart(4, '0'), ins.insertId]);
   await writeGrnLines(ins.insertId, g.lines);
   await syncBatches(ins.insertId);
@@ -498,8 +498,8 @@ router.put('/ageing/grns/:id', requireAuth, PAGE, asyncRoute(async (req, res) =>
   const finishing = cur.qc_status === 'Pending QC' && b.qc_done === true;
   const stage = cur.qc_status === 'Pending QC' && !finishing ? 'challan' : 'grn';
   const g = await grnFromBody(b, stage);
-  await db.query('UPDATE grns SET vendor_id=?, vendor_name=?, receive_date=?, inward_date=?, note=?, updated_at=UTC_TIMESTAMP() WHERE id=?',
-    [g.vendor_id, g.vendor_name, g.receive_date, g.inward_date, g.note, id]);
+  await db.query('UPDATE grns SET vendor_id=?, vendor_name=?, receive_date=?, inward_date=?, note=?, vendor_challan_no=?, vendor_invoice_no=?, colour=?, updated_at=UTC_TIMESTAMP() WHERE id=?',
+    [g.vendor_id, g.vendor_name, g.receive_date, g.inward_date, g.note, g.vendor_challan_no, g.vendor_invoice_no, g.colour, id]);
   if (finishing) {
     await db.query("UPDATE grns SET qc_status = 'Done', qc_date = ?, grn_no = ? WHERE id = ?", [isYmd(b.qc_date) ? b.qc_date : todayIST(), await nextGrnNo(), id]);
   }
@@ -591,15 +591,35 @@ router.get('/ageing/grn-lines', requireAuth, PAGE, asyncRoute(async (req, res) =
 router.get('/ageing/grns/:id/challan.pdf', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const g = await db.one(
-    `SELECT g.id, g.challan_no, g.grn_no, g.qc_status, g.vendor_name, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, g.note, g.created_by_name,
+    `SELECT g.id, g.challan_no, g.grn_no, g.qc_status, g.vendor_name, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, g.note, g.created_by_name, g.vendor_challan_no, g.vendor_invoice_no, g.colour,
             v.company, v.address, v.phone, v.gstin FROM grns g LEFT JOIN vendor_book v ON v.id = g.vendor_id WHERE g.id = ?`, [id]);
   if (!g || !g.challan_no) throw httpError(404, 'That challan is not on the list.');
   const lines = await db.rows(
     `SELECT l.sku, l.received_qty qty, COALESCE(i.name, '') product FROM grn_lines l LEFT JOIN uni_items i ON i.sku = l.sku WHERE l.grn_id = ? ORDER BY l.id`, [id]);
   lines.forEach(l => { l.size = skuGroup.splitSize(l.sku).size || ''; l.qty = num(l.qty); });
-  const pdf = await require('../services/challanPdf').render({ ...g, lines });
+  const style = [...new Set(lines.map(l => skuGroup.designKey(l.sku)).filter(Boolean))].join(', ');
+  const pdf = await require('../services/challanPdf').render({ ...g, style, lines });
   res.set('Content-Type', 'application/pdf');
   res.set('Content-Disposition', 'attachment; filename="' + (g.challan_no + ' - ' + (g.vendor_name || 'vendor')).replace(/[^\w. -]/g, '_') + '.pdf"');
+  res.send(pdf);
+}));
+
+// The GRN (goods receipt details), a page made once QC is done: received, rejected, damaged, accepted.
+router.get('/ageing/grns/:id/grn.pdf', requireAuth, PAGE, asyncRoute(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const g = await db.one(
+    `SELECT g.id, g.grn_no, g.challan_no, g.qc_status, g.vendor_name, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(g.inward_date, '%Y-%m-%d') inward_date,
+            DATE_FORMAT(g.qc_date, '%Y-%m-%d') qc_date, g.note, g.created_by_name, g.vendor_challan_no, g.vendor_invoice_no, g.colour,
+            v.company, v.address, v.phone, v.gstin FROM grns g LEFT JOIN vendor_book v ON v.id = g.vendor_id WHERE g.id = ?`, [id]);
+  if (!g || !g.grn_no) throw httpError(404, 'That GRN is not made yet - finish its QC first.');
+  const lines = await db.rows(
+    `SELECT l.sku, l.received_qty rec, l.rejected_qty rej, l.damaged_qty dmg, l.inward_qty acc, COALESCE(i.name, '') product
+       FROM grn_lines l LEFT JOIN uni_items i ON i.sku = l.sku WHERE l.grn_id = ? ORDER BY l.id`, [id]);
+  lines.forEach(l => { l.size = skuGroup.splitSize(l.sku).size || ''; ['rec', 'rej', 'dmg', 'acc'].forEach(k => { l[k] = num(l[k]); }); });
+  const style = [...new Set(lines.map(l => skuGroup.designKey(l.sku)).filter(Boolean))].join(', ');
+  const pdf = await require('../services/grnPdf').render({ ...g, style, lines });
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', 'attachment; filename="' + (g.grn_no + ' - ' + (g.vendor_name || 'vendor')).replace(/[^\w. -]/g, '_') + '.pdf"');
   res.send(pdf);
 }));
 

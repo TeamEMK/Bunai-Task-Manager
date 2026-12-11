@@ -10517,11 +10517,13 @@ async function grnListLoad() {
       + '<td style="text-align:right;font-weight:700">' + n(g.inward) + '</td>'
       + '<td style="white-space:nowrap">' + (g.inward_date ? '' : '<button class="btn btn-sm btn-outline" title="Only if Unicommerce does not show the stock yet" onclick="grnMarkInward(' + g.id + ')">Set date by hand</button> ')
       + (g.challan_no ? '<button class="btn btn-sm btn-outline" onclick="grnChallan(' + g.id + ', this)">Challan</button> ' : '')
+      + '<button class="btn btn-sm btn-outline" onclick="grnPdf(' + g.id + ', this)">GRN PDF</button> '
       + '<button class="btn btn-sm btn-outline" onclick="grnOpen(' + g.id + ',\'grn\')">Edit</button>'
       + (admin ? ' <button class="btn btn-sm btn-outline" onclick="grnDelete(' + g.id + ')">Delete</button>' : '') + '</td></tr>').join('')
     : '<tr><td colspan="10" class="empty">' + (pending ? 'No goods waiting for QC.' : 'No GRNs yet.') + '</td></tr>';
 }
 let _grnSeq = 0;
+const grnPdf = (id, btn) => downloadPdf('/api/ageing/grns/' + id + '/grn.pdf', btn, 'GRN.pdf', 'Could not make the GRN');
 const grnChallan = (id, btn) => downloadPdf('/api/ageing/grns/' + id + '/challan.pdf', btn, 'Challan.pdf', 'Could not make the challan');
 async function grnMarkInward(id) {
   const d = prompt('Date the goods went live on the website (YYYY-MM-DD):', new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10));
@@ -10599,6 +10601,9 @@ async function grnOpen(id, mode) {
   el('grnQcDate').value = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   el('grnInward').value = g && m !== 'qc' ? (g.inward_date || '') : '';
   el('grnNote').value = g ? (g.note || '') : '';
+  el('grnVChallan').value = g ? (g.vendor_challan_no || '') : '';
+  el('grnVInvoice').value = g ? (g.vendor_invoice_no || '') : '';
+  el('grnColour').value = g ? (g.colour || '') : '';
   el('grnStyleQ').value = '';
   el('grnErr').style.display = 'none';
   el('grnLines').innerHTML = '';
@@ -10617,7 +10622,7 @@ async function grnSave(btn) {
     .filter(l => l.sku || l.received_qty || l.rejected_qty || l.damaged_qty);
   if (!v('grnReceive')) return show('Pick the date the goods were received.');
   if (!lines.length) return show('Add at least one SKU with a received quantity.');
-  const body = { vendor_id: v('grnVendor'), receive_date: v('grnReceive'), inward_date: m === 'challan' ? '' : v('grnInward'), note: v('grnNote'), lines };
+  const body = { vendor_id: v('grnVendor'), receive_date: v('grnReceive'), inward_date: m === 'challan' ? '' : v('grnInward'), note: v('grnNote'), vendor_challan_no: v('grnVChallan'), vendor_invoice_no: v('grnVInvoice'), colour: v('grnColour'), lines };
   if (m === 'challan' && !id) body.stage = 'challan';
   if (m === 'qc') { body.qc_done = true; body.qc_date = v('grnQcDate'); }
   const done = hrmBusy(btn, 'Saving…');

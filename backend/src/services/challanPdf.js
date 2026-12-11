@@ -23,9 +23,9 @@ function build(c) {
 
   doc.moveTo(M, y).lineTo(R, y).lineWidth(1.6).strokeColor(INK).stroke();
   y += 8;
-  const colW = W / 2 - 14, LABEL = 64;
+  const colW = W / 2 - 14, LABEL = 78;
   const left = [['Received from :', [c.vendor_name, c.company && c.company !== c.vendor_name ? '(' + c.company + ')' : ''].filter(Boolean).join(' ')], ['Address :', c.address], ['GSTIN :', c.gstin], ['Phone :', c.phone]];
-  const right = [['Challan No. :', c.challan_no], ['Received on :', page.longDate(c.receive_date)], ['Received by :', c.created_by_name], ['Company :', 'Bunai Private Limited']];
+  const right = [['Challan No. :', c.challan_no], ['Vendor challan :', c.vendor_challan_no], ['Vendor invoice :', c.vendor_invoice_no], ['Style No. :', c.style], ['Colour :', c.colour], ['Received on :', page.longDate(c.receive_date)], ['Received by :', c.created_by_name], ['Company :', 'Bunai Private Limited']];
   const block = (rows, x) => {
     let by = y;
     rows.forEach(([k, v]) => {
