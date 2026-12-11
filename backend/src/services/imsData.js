@@ -423,18 +423,36 @@ async function styleSaleValue(members) {
   if (!members.length) return 0;
   const m = members[0];
   try {
-    const r = await db.one(
-      `SELECT SUM(CASE WHEN it.source = 'shopify'
-                       THEN it.unit_price * it.order_qty - COALESCE(it.discount_amt, 0)
-                            - COALESCE(LEAST(o.discount_amount, g.gross) * (it.unit_price * it.order_qty) / NULLIF(g.gross, 0), 0)
-                       ELSE it.unit_price * it.order_qty END) v
+    // Two small steps, not one big join: the style's own lines first, then the discount of just the
+    // Shopify orders among them. (One join over every Shopify order took twenty seconds.)
+    const lines = await db.rows(
+      `SELECT it.source, it.order_id, it.unit_price, it.order_qty, it.discount_amt
          FROM ims_order_items it
-         LEFT JOIN sfy_orders o ON it.source = 'shopify' AND o.order_no = it.order_id
-         LEFT JOIN (SELECT order_no, SUM(unit_price * order_qty) gross FROM sfy_order_items GROUP BY order_no) g ON g.order_no = o.order_no
         WHERE LOWER(it.status) <> 'cancelled' AND it.sku IN (${members.map(() => '?').join(',')})
           AND it.order_date >= DATE_SUB(?, INTERVAL ${m.windowDays - 1} DAY) AND it.order_date < DATE_ADD(?, INTERVAL 1 DAY)${chan('it')}`,
       [...members.map(x => x.sku), m.measuredTo, m.measuredTo]);
-    return Math.round(num(r && r.v));
+    const orderNos = [...new Set(lines.filter(l => l.source === 'shopify').map(l => l.order_id))];
+    const disc = new Map();
+    for (let k = 0; k < orderNos.length; k += 500) {
+      const part = orderNos.slice(k, k + 500);
+      const ph = part.map(() => '?').join(',');
+      const rows = await db.rows(
+        `SELECT o.order_no, o.discount_amount, g.gross FROM sfy_orders o
+           JOIN (SELECT order_no, SUM(unit_price * order_qty) gross FROM sfy_order_items WHERE order_no IN (${ph}) GROUP BY order_no) g ON g.order_no = o.order_no
+          WHERE o.order_no IN (${ph})`, [...part, ...part]);
+      rows.forEach(r => disc.set(r.order_no, { off: num(r.discount_amount), gross: num(r.gross) }));
+    }
+    let total = 0;
+    for (const l of lines) {
+      let v = num(l.unit_price) * num(l.order_qty);
+      if (l.source === 'shopify') {
+        v -= num(l.discount_amt);
+        const d = disc.get(l.order_id);
+        if (d && d.gross > 0) v -= Math.min(d.off, d.gross) * (num(l.unit_price) * num(l.order_qty)) / d.gross;
+      }
+      total += v;
+    }
+    return Math.round(total);
   } catch (_) { return 0; }
 }
 
@@ -451,8 +469,7 @@ async function getSKUSalesData(masterSku, productName) {
     // Sampling (its website price; its final costing, else the vendor's, else the
     // internal one). A style with no Sampling entry falls back to the average the
     // orders in the window were actually placed at, and shows no cost.
-    const { salePrice, cost } = await stylePrices(style, members);
-    const saleValue = await styleSaleValue(members);
+    const [{ salePrice, cost }, saleValue] = await Promise.all([stylePrices(style, members), styleSaleValue(members)]);
 
     // The size popup reads totalSales, imsStock, imsSku, salePrice and cost; it was
     // sent sold, stock and sku only, so Total Sales read zero and the stock, price
