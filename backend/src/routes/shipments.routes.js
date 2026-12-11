@@ -105,6 +105,44 @@ router.get('/shipments', requireAuth, requirePage('shipments'), async (req, res)
   }
 });
 
+// The shipments list, a page at a time. The search and the status filter run here over every
+// shipment, not over the few the page had loaded: an AWB from last month is found.
+const PAGE_SIZE = 100;
+router.get('/shipments/list', requireAuth, requirePage('shipments'), async (req, res) => {
+  try {
+    const from = String(req.query.from || '').trim(), to = String(req.query.to || '').trim();
+    const ranged = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to);
+    const where = [], args = [];
+    if (ranged) { where.push('(s.created_at_uni >= ? AND s.created_at_uni < DATE_ADD(?, INTERVAL 1 DAY))'); args.push(from, to); }
+    const st = String(req.query.status || '');
+    if (st === 'pending') { where.push(`s.status IN (${list(PENDING)})`); args.push(...PENDING); }
+    else if (st === 'transit') { where.push(`s.status IN (${list(TRANSIT)})`); args.push(...TRANSIT); }
+    else if (/^[A-Z_]{2,30}$/.test(st)) { where.push('s.status = ?'); args.push(st); }
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    if (q) {
+      where.push(`(s.code LIKE ? OR s.order_code LIKE ? OR o.display_code LIKE ? OR s.tracking_number LIKE ? OR s.invoice_code LIKE ?
+                   OR s.city LIKE ? OR s.courier LIKE ? OR s.shipping_provider LIKE ? OR o.channel LIKE ?)`);
+      for (let i = 0; i < 9; i++) args.push('%' + q + '%');
+    }
+    const page = Math.max(0, Math.min(5000, parseInt(req.query.page, 10) || 0));
+    const sql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+    const [rows, total] = await Promise.all([
+      db.rows(
+        `SELECT s.code, s.order_code, s.status, s.tracking_number, s.tracking_status,
+                COALESCE(NULLIF(s.courier,''), s.shipping_provider) courier,
+                s.invoice_code, s.invoice_date, s.dispatched_at, s.delivered_at,
+                s.city, s.no_of_items, s.collectable_amount, s.created_at_uni, o.channel, o.display_code
+           FROM uni_shipments s LEFT JOIN uni_orders o ON o.code = s.order_code ${sql}
+          ORDER BY s.created_at_uni DESC, s.code DESC LIMIT ${PAGE_SIZE} OFFSET ${page * PAGE_SIZE}`, args),
+      db.one(`SELECT COUNT(*) n FROM uni_shipments s LEFT JOIN uni_orders o ON o.code = s.order_code ${sql}`, args),
+    ]);
+    res.json({ rows, total: Number(total.n) || 0, page, pageSize: PAGE_SIZE });
+  } catch (e) {
+    if (e.code === 'ER_NO_SUCH_TABLE') return res.json({ notConfigured: true });
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // One shipment in full, with the order lines it is carrying.
 router.get('/shipments/detail', requireAuth, requirePage('shipments'), async (req, res) => {
   try {

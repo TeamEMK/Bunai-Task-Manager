@@ -48,6 +48,7 @@ const GRANTABLE_PAGES = [
   { key: 'shipments', label: 'Shipments' },
   { key: 'vendors', label: 'Vendor Name' },
   { key: 'vendorpo', label: 'Vendor PO' },
+  { key: 'ageing', label: 'Inventory Ageing' },
   { key: 'catalog', label: 'Catalog' },
   { key: 'scot', label: 'SCOT' },
   { key: 'warehouse', label: 'Warehouse' },

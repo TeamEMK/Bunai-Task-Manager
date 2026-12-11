@@ -334,10 +334,17 @@
     <div class="today-badge" id="buildBadge" style="opacity:0.75;border-color:var(--accent);color:var(--accent);">build v7 · clean-ui</div>
     <div class="today-badge" id="todayBadge">—</div>
     <select class="refresh-btn" id="imsWindow" onchange="imsPickWindow(this.value)" title="Which sales the selling rate is worked out from">
-      <option value="">Sales: last 45 days</option>
-      <option value="30">Sales: last 30 days</option>
       <option value="mtd">Sales: month to date</option>
+      <option value="7">Sales: last 7 days</option>
+      <option value="10">Sales: last 10 days</option>
+      <option value="30">Sales: last 30 days</option>
+      <option value="">Sales: last 45 days</option>
+      <option value="custom">Sales: custom dates…</option>
     </select>
+    <span id="imsCustomBox" style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
+      <input type="date" class="refresh-btn" id="imsFrom" onchange="imsPickCustom()" title="First day (included)"/> to
+      <input type="date" class="refresh-btn" id="imsTo" onchange="imsPickCustom()" title="Last day (included)"/>
+    </span>
     <select class="refresh-btn" id="imsChannel" onchange="imsPickChannel(this.value)" title="Whose sales the numbers are measured on. Stock is both warehouses together.">
       <option value="">All channels</option>
       <option value="myntra">Myntra</option>
@@ -349,7 +356,8 @@
 </header>
 
 <div class="tabs">
-  <button class="tab-btn active" onclick="switchTab('dashboard',this)">📊 Dashboard</button>
+  <button class="tab-btn active" onclick="switchTab('netsales',this)">💰 Net Sales</button>
+  <button class="tab-btn" onclick="switchTab('dashboard',this)">📊 Dashboard</button>
   <button class="tab-btn" onclick="switchTab('tobeorder',this)">📦 To Be Order</button>
   <button class="tab-btn" onclick="switchTab('salesrank',this)">🏆 Sales Rank</button>
   <button class="tab-btn tab-gold" onclick="switchTab('topproducts',this)">⭐ Top Products</button>
@@ -359,8 +367,28 @@
 
 <main>
 
+  <!-- NET SALES TAB: which product, and which size of it, sold the most (sold minus returned) -->
+  <div class="tab-panel active" id="tab-netsales">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+      <div id="netTitle" style="font-size:15px;font-weight:700">Net sales</div>
+      <input type="text" class="search-box" id="netSearch" placeholder="Search style / product..." oninput="renderNet()">
+      <span style="font-size:12px;color:var(--muted)">Pick the days at the top (month to date, 7, 10, 30 days or custom dates). Click a product to see its sizes.</span>
+    </div>
+    <div class="stats-row" id="netChips" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+    <div id="netLoading" class="loading"><div class="spinner"></div><div class="loading-text">Working out the sales…</div></div>
+    <div id="netError" class="error-box hidden"></div>
+    <div class="table-wrapper hidden" id="netWrap">
+      <div class="scroll-container">
+        <table id="netTable">
+          <thead><tr><th style="width:44px">#</th><th>Product</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th></tr></thead>
+          <tbody id="netBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <!-- DASHBOARD TAB -->
-  <div class="tab-panel active" id="tab-dashboard">
+  <div class="tab-panel" id="tab-dashboard">
     <div class="filters">
       <div class="filter-group"><span class="filter-label">From</span><input type="date" class="filter-input" id="dateFrom"></div>
       <div class="filter-group"><span class="filter-label">To</span><input type="date" class="filter-input" id="dateTo"></div>
@@ -427,9 +455,10 @@
       <button class="refresh-btn" onclick="exportOrderCSV()" style="border-color:var(--green);background:var(--green-bg);color:var(--green);" title="Download the rows shown below (current filter + search) as CSV">📥 Export CSV</button>
       <span style="font-size:11px;color:var(--muted);">💡 Click cards to filter · Click SKU for sales details</span>
     </div>
+    <div id="orderFormulaNote" style="margin:0 0 12px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface,#fff);font-size:12.5px;line-height:1.6;color:var(--muted)"></div>
     <div class="stats-row">
       <div class="stat-card s-blue"   id="osc-total"    onclick="setOrderFilter('all')">      <div class="stat-label">Total SKUs</div><div class="stat-value" id="orderStatSkus">—</div><div class="stat-sub">All results</div><div class="stat-click-hint">Click to show all</div></div>
-      <div class="stat-card s-yellow" id="osc-safety"   onclick="setOrderFilter('all')">      <div class="stat-label">Safety Factor Total</div><div class="stat-value" id="orderStatSafety">—</div><div class="stat-sub">Sum of safety factors</div></div>
+      <div class="stat-card s-yellow" style="display:none" id="osc-safety"   onclick="setOrderFilter('all')">      <div class="stat-label">Safety Factor Total</div><div class="stat-value" id="orderStatSafety">—</div><div class="stat-sub">Sum of safety factors</div></div>
       <div class="stat-card s-green"  id="osc-stock"    onclick="setOrderFilter('has_stock')"><div class="stat-label">Today's Stock Total</div><div class="stat-value" id="orderStatStock">—</div><div class="stat-sub">Has stock</div><div class="stat-click-hint">Click to filter ↓</div></div>
       <div class="stat-card s-red"    id="osc-order"    onclick="setOrderFilter('need_order')"><div class="stat-label">To Be Order Total</div><div class="stat-value" id="orderStatOrder">—</div><div class="stat-sub">Needs ordering</div><div class="stat-click-hint">Click to filter ↓</div></div>
     </div>
@@ -475,7 +504,7 @@
       </div>
       <input type="text" class="search-box" id="rankSearch" placeholder="Search SKU / Product..." oninput="filterRankTable()">
       <button class="refresh-btn" onclick="exportRankCSV()" style="border-color:var(--green);background:var(--green-bg);color:var(--green);" title="Download the rows shown below (current filter + sort) as CSV">📥 Export CSV</button>
-      <span style="font-size:11px;color:var(--muted);">🏆 Last 45 days · Click cards to filter</span>
+      <span id="rankHintLabel" style="font-size:11px;color:var(--muted);">🏆 Last 45 days · Click cards to filter</span>
     </div>
     <div class="stats-row">
       <div class="stat-card s-blue"   id="rsc-skus"    onclick="setRankFilter('all')">          <div class="stat-label">Total SKUs</div><div class="stat-value" id="rankStatSkus">—</div><div class="stat-sub">Sold in last 45 days</div><div class="stat-click-hint">Click to show all</div></div>
@@ -485,7 +514,7 @@
     </div>
     <div class="table-wrapper">
       <div class="table-header-bar">
-        <span class="table-title">Sales Rank — Last 45 Days</span>
+        <span class="table-title" id="rankTitleLabel">Sales Rank — Last 45 Days</span>
         <div style="display:flex;align-items:center;gap:10px;">
           <span id="rankActiveFilterBadge" class="hidden"></span>
           <span class="row-count" id="rankRowCount">Loading...</span>
@@ -771,6 +800,29 @@
   </div>
 </div>
 <script>
+  // Lead Time, Safety Factor and Safety Stock have no data behind them any more (the cover is one
+  // number of days), and the client does not want columns she cannot read. Every table is cleaned
+  // as it is drawn: any column headed by one of these words is hidden, header and cells.
+  (function () {
+    const NOISE = /^(lead time|safety factor|safety stock|safety factor total)$/i;
+    let busy = false;
+    function clean(table) {
+      const head = table.tHead && table.tHead.rows[table.tHead.rows.length - 1];
+      if (!head) return;
+      const idx = [];
+      [...head.cells].forEach((th, i) => { if (NOISE.test(th.textContent.replace(/[⇅↑↓]/g, '').trim())) idx.push(i); });
+      if (!idx.length) return;
+      for (const row of table.rows) {
+        if ([...row.cells].some(c => c.colSpan > 1)) continue;    // group rows span the table; leave them
+        idx.forEach(i => { if (row.cells[i]) row.cells[i].style.display = 'none'; });
+      }
+    }
+    new MutationObserver(() => {
+      if (busy) return; busy = true;
+      requestAnimationFrame(() => { document.querySelectorAll('table').forEach(clean); busy = false; });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  })();
+  let netData       = null;
   let dashData      = null;
   let orderData     = null;
   let rankData      = null;
@@ -780,25 +832,70 @@
   // window.__imsChannel), remembered on this browser, and a change reloads
   // the tab in view and forgets the others so they load afresh.
   try { window.__imsChannel = localStorage.getItem('imsChannel') || ''; } catch (_) { window.__imsChannel = ''; }
-  try { window.__imsWindow = localStorage.getItem('imsWindow') || ''; } catch (_) { window.__imsWindow = ''; }
+  // The page opens on month to date, as the client asked (9 Dec 2026); a window
+  // chosen before is remembered. '' is the old 45 days and stays a choice.
+  try { const w = localStorage.getItem('imsWindow'); window.__imsWindow = w === null ? 'mtd' : w; } catch (_) { window.__imsWindow = 'mtd'; }
+  try { window.__imsFrom = localStorage.getItem('imsFrom') || ''; window.__imsTo = localStorage.getItem('imsTo') || ''; } catch (_) { window.__imsFrom = ''; window.__imsTo = ''; }
+  // Custom needs both dates; without them it is month to date.
+  if (window.__imsWindow === 'custom' && !(window.__imsFrom && window.__imsTo)) window.__imsWindow = 'mtd';
+  // What the window is called on screen: Month to date, Last 30 days, 1 Dec - 9 Dec...
+  function imsWinLabel() {
+    const w = window.__imsWindow;
+    if (w === 'mtd') return 'Month to date';
+    if (['7', '10', '30', '90'].includes(w)) return 'Last ' + w + ' days';
+    if (w === 'custom') return formatDate(window.__imsFrom) + ' – ' + formatDate(window.__imsTo);
+    return 'Last 45 days';
+  }
+  function imsApplyLabels() {
+    const l = imsWinLabel();
+    const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    set('rankHintLabel', '🏆 ' + l + ' · Click cards to filter');
+    set('rankTitleLabel', 'Sales Rank — ' + l);
+    set('modalFooterNote', 'Sales data · ' + l);
+    const box = document.getElementById('imsCustomBox');
+    if (box) box.style.display = window.__imsWindow === 'custom' ? 'inline-flex' : 'none';
+  }
   document.addEventListener('DOMContentLoaded', function () {
     var sel = document.getElementById('imsChannel');
     if (sel) sel.value = window.__imsChannel;
     var win = document.getElementById('imsWindow');
     if (win) win.value = window.__imsWindow;
+    var f = document.getElementById('imsFrom'), t = document.getElementById('imsTo');
+    if (f) f.value = window.__imsFrom; if (t) t.value = window.__imsTo;
+    imsApplyLabels();
   });
   // The sales window: 45 days, 30 days or month to date - remembered, and a
   // change reloads the tab in view as the channel does.
   function imsPickWindow(v) {
     window.__imsWindow = v || '';
     try { localStorage.setItem('imsWindow', window.__imsWindow); } catch (_) {}
-    dashData = null; orderData = null; rankData = null; topData = null;
+    if (window.__imsWindow === 'custom') {
+      // The last 9 days to start with, so choosing Custom shows something at once.
+      const f = document.getElementById('imsFrom'), t = document.getElementById('imsTo');
+      if (!f.value) f.value = daysAgoStr(9);
+      if (!t.value) t.value = todayStr();
+      imsPickCustom();
+      return;
+    }
+    imsApplyLabels();
+    netData = null; dashData = null; orderData = null; rankData = null; topData = null;
+    loadCurrentTab();
+  }
+  // Both dates chosen: count the sales from the first to the second, both included.
+  function imsPickCustom() {
+    const from = document.getElementById('imsFrom').value, to = document.getElementById('imsTo').value;
+    if (!from || !to) return;
+    if (from > to) { alert('The first date is after the last date.'); return; }
+    window.__imsFrom = from; window.__imsTo = to; window.__imsWindow = 'custom';
+    try { localStorage.setItem('imsFrom', from); localStorage.setItem('imsTo', to); localStorage.setItem('imsWindow', 'custom'); } catch (_) {}
+    imsApplyLabels();
+    netData = null; dashData = null; orderData = null; rankData = null; topData = null;
     loadCurrentTab();
   }
   function imsPickChannel(v) {
     window.__imsChannel = v || '';
     try { localStorage.setItem('imsChannel', window.__imsChannel); } catch (_) {}
-    dashData = null; orderData = null; rankData = null; topData = null;
+    netData = null; dashData = null; orderData = null; rankData = null; topData = null;
     loadCurrentTab();
   }
   let currentTab    = 'dashboard';
@@ -824,8 +921,51 @@
     document.getElementById('todayBadge').textContent = new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
     document.getElementById('dateTo').value   = daysAgoStr(1);
     document.getElementById('dateFrom').value = daysAgoStr(7);
-    loadDashboard();
+    loadNet();
   };
+
+  // ── Net sales ──
+  function loadNet() {
+    document.getElementById('netLoading').classList.remove('hidden');
+    document.getElementById('netWrap').classList.add('hidden');
+    document.getElementById('netError').classList.add('hidden');
+    google.script.run.withSuccessHandler(onNetData).withFailureHandler(function (e) {
+      document.getElementById('netLoading').classList.add('hidden');
+      const box = document.getElementById('netError'); box.textContent = '❌ ' + e.message; box.classList.remove('hidden');
+    }).getNetSalesData();
+  }
+  function onNetData(result) {
+    document.getElementById('netLoading').classList.add('hidden');
+    if (!result.success) { const box = document.getElementById('netError'); box.textContent = '❌ ' + result.error; box.classList.remove('hidden'); return; }
+    netData = result;
+    const b = result.basis || {};
+    document.getElementById('netTitle').textContent = 'Net sales · ' + imsWinLabel() + (b.from ? ' (' + b.from + ' to ' + b.to + ')' : '');
+    const chip = (label, val, cls) => '<div class="stat-card ' + cls + '" style="cursor:default"><div class="stat-label">' + label + '</div><div class="stat-value">' + fmt(val) + '</div></div>';
+    document.getElementById('netChips').innerHTML = chip('Pieces sold', result.totals.sold, 's-blue') + chip('Returned', result.totals.returned, 's-yellow') + chip('Net sold', result.totals.net, 's-green');
+    document.getElementById('netWrap').classList.remove('hidden');
+    renderNet();
+  }
+  let _netOpen = new Set();
+  function renderNet() {
+    if (!netData) return;
+    const q = (document.getElementById('netSearch').value || '').trim().toLowerCase();
+    const rows = netData.products.filter(p => !q || (p.style + ' ' + p.productName).toLowerCase().includes(q));
+    document.getElementById('netBody').innerHTML = rows.length ? rows.map((p, i) => {
+      const open = _netOpen.has(p.style);
+      const head = '<tr onclick="netToggle(\'' + escHtml(p.style).replace(/'/g, '') + '\')" style="cursor:pointer" title="Click for the sizes">'
+        + '<td style="color:var(--muted)">' + (i + 1) + '</td>'
+        + '<td><span style="font-family:var(--font);font-weight:800;font-size:13px">' + (open ? '▾ ' : '▸ ') + escHtml(p.style) + '</span> <span style="color:var(--muted)">' + escHtml(p.productName) + '</span></td>'
+        + '<td style="text-align:right">' + fmt(p.sold) + '</td><td style="text-align:right;color:' + (p.returned ? 'var(--red)' : 'var(--muted)') + '">' + (p.returned ? fmt(p.returned) : '—') + '</td>'
+        + '<td style="text-align:right;font-weight:800;font-size:15px">' + fmt(p.net) + '</td><td style="text-align:right">' + fmt(p.stock) + '</td></tr>';
+      const kids = open ? '<tr><td></td><td colspan="5" style="padding:4px 0 12px"><table style="width:100%"><thead><tr><th>Size</th><th>SKU</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th></tr></thead><tbody>'
+        + p.sizes.map(z => '<tr><td><span class="size-badge">' + escHtml(String(z.size)) + '</span></td><td style="font-size:11.5px;color:var(--muted)">' + escHtml(z.sku) + '</td>'
+          + '<td style="text-align:right">' + fmt(z.sold) + '</td><td style="text-align:right">' + (z.returned ? fmt(z.returned) : '—') + '</td>'
+          + '<td style="text-align:right;font-weight:800">' + fmt(z.net) + '</td><td style="text-align:right">' + fmt(z.stock) + '</td></tr>').join('')
+        + '</tbody></table></td></tr>' : '';
+      return head + kids;
+    }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">No sales in this period.</td></tr>';
+  }
+  function netToggle(style) { if (_netOpen.has(style)) _netOpen.delete(style); else _netOpen.add(style); renderNet(); }
 
   function switchTab(tab, btn) {
     currentTab = tab;
@@ -833,6 +973,7 @@
     btn.classList.add('active');
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     document.getElementById('tab-'+tab).classList.add('active');
+    if (tab==='netsales'    && !netData)   loadNet();
     if (tab==='tobeorder'   && !orderData) loadOrderData();
     if (tab==='salesrank'   && !rankData)  loadRankData();
     if (tab==='topproducts' && !topData)   loadTopProducts();
@@ -847,7 +988,8 @@
   }
 
   function loadCurrentTab() {
-    if (currentTab==='dashboard')      loadDashboard();
+    if (currentTab==='netsales')       loadNet();
+    else if (currentTab==='dashboard')      loadDashboard();
     else if (currentTab==='tobeorder')    loadOrderData();
     else if (currentTab==='salesrank')    loadRankData();
     else if (currentTab==='topproducts'){ topData=null; loadTopProducts(); }
@@ -1023,6 +1165,13 @@
     document.getElementById('orderLoading').classList.add('hidden');
     if (!result.success) { document.getElementById('orderError').textContent='❌ '+result.error; document.getElementById('orderError').classList.remove('hidden'); return; }
     orderData=result; orderSortCol=null; orderSortDir=0; renderOrderTable();
+    const b = result.basis || {};
+    const note = document.getElementById('orderFormulaNote');
+    if (note && b.windowDays) {
+      note.innerHTML = '<b>How "To Be Order" is worked out:</b> sold in the window (' + escHtml(imsWinLabel()) + ', ' + b.windowDays + ' days) ÷ ' + b.windowDays
+        + ' = sold per day. Stock to hold = sold per day × ' + b.coverDays + ' days (at least 1 for anything that sells). '
+        + '<b>To Be Order = stock to hold − stock today</b> (never below zero). Sales are net of returns.';
+    }
   }
 
   function onOrderError(err) {
@@ -1285,7 +1434,7 @@
       </tr>`;
     });
     document.getElementById('rankBody').innerHTML=rows||'<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:40px">No SKUs found</td></tr>';
-    document.getElementById('rankRowCount').textContent=filtered.length+' SKUs · Last 45 days';
+    document.getElementById('rankRowCount').textContent=filtered.length+' SKUs · '+imsWinLabel();
     document.getElementById('rankTableWrap').classList.remove('hidden');
   }
 
@@ -2489,16 +2638,16 @@
     const cost=sizes.find(s=>s.cost)?.cost||0;
     const margin=(salePrice&&cost)?((salePrice-cost)/salePrice*100):null;
     let html=`<div class="modal-summary">
-      <div class="summary-chip"><div class="summary-chip-label">Total Sales (45d)</div><div class="summary-chip-value">${fmt(totalSales)}</div></div>
+      <div class="summary-chip"><div class="summary-chip-label">Total Sales (${imsWinLabel()})</div><div class="summary-chip-value">${fmt(totalSales)}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Sizes Found</div><div class="summary-chip-value">${sizes.length}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Total IMS Stock</div><div class="summary-chip-value">${fmt(totalStock)}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Sale Price</div><div class="summary-chip-value">${fmtRs(salePrice)}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Cost</div><div class="summary-chip-value">${fmtRs(cost)}</div></div>
       ${margin!==null?`<div class="summary-chip"><div class="summary-chip-label">Margin</div><div class="summary-chip-value" style="color:${margin>=40?'var(--green)':margin>=20?'var(--yellow)':'var(--red)'}">${margin.toFixed(1)}%</div></div>`:''}
     </div>`;
-    if (!sizes.length) { html+='<div style="text-align:center;padding:40px;color:var(--muted)">No sales found in last 45 days.</div>'; }
+    if (!sizes.length) { html+='<div style="text-align:center;padding:40px;color:var(--muted)">No sales found in '+imsWinLabel()+'.</div>'; }
     else {
-      html+=`<table class="size-table"><thead><tr><th>Size</th><th>Sales (45d)</th><th>IMS SKU</th><th>Stock Today</th><th>Lead Time</th><th>Safety Factor</th><th>To Be Order</th></tr></thead><tbody>`;
+      html+=`<table class="size-table"><thead><tr><th>Size</th><th>Sales</th><th>IMS SKU</th><th>Stock Today</th><th>Lead Time</th><th>Safety Factor</th><th>To Be Order</th></tr></thead><tbody>`;
       for (const row of sizes) {
         const barPct=Math.round((row.totalSales/maxSales)*100);
         const stockVal=typeof row.imsStock==='number'?row.imsStock:null;
@@ -2519,7 +2668,7 @@
     if (sizes.some(s=>s.imsSku==='—')) html+=`<div class="no-match-note">⚠ Some sizes could not be matched to an IMS SKU.</div>`;
     const contentEl=document.getElementById('modalContent');
     contentEl.innerHTML=html; contentEl.classList.remove('hidden');
-    document.getElementById('modalFooterNote').textContent=result.productName+' · 45 day window';
+    document.getElementById('modalFooterNote').textContent=result.productName+' · '+imsWinLabel();
   }
 
   function onSalesError(err) {

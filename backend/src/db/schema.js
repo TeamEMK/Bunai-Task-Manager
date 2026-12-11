@@ -1016,6 +1016,61 @@ const TABLES = [
     KEY idx_vendor_po_lines (po_id, position)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
 
+  // Inventory Ageing (Inventory → Inventory Ageing): the inward batches the team enters
+  // (a SKU, the day it was inwarded, how many, and when it was received from the vendor).
+  // Where a SKU has none, its age is estimated from the daily stock history.
+  ['stock_batches', `CREATE TABLE stock_batches (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sku VARCHAR(120) NOT NULL,
+    warehouse VARCHAR(80) NOT NULL DEFAULT 'bunai',
+    inward_date DATE NOT NULL,
+    receive_date DATE NULL,
+    qty DECIMAL(12,3) NOT NULL,
+    note VARCHAR(255) NOT NULL DEFAULT '',
+    created_by INT NULL,
+    created_by_name VARCHAR(120) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL,
+    KEY idx_stock_batch_sku (sku, inward_date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+
+  // GRN (Inventory → Inventory Ageing → GRN): a delivery from a vendor. The receive date is the day the
+  // goods came in; the inward date is the day, after scanning and checking (rejected and damaged taken
+  // out), they went live on the website - and the ageing counts from that one. Each line is one SKU.
+  ['grns', `CREATE TABLE grns (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    grn_no VARCHAR(20) NOT NULL DEFAULT '',
+    vendor_id INT NULL,
+    vendor_name VARCHAR(160) NOT NULL DEFAULT '',
+    receive_date DATE NOT NULL,
+    inward_date DATE NULL,
+    note VARCHAR(500) NOT NULL DEFAULT '',
+    created_by INT NULL,
+    created_by_name VARCHAR(120) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    KEY idx_grn_receive (receive_date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  ['grn_lines', `CREATE TABLE grn_lines (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    grn_id INT NOT NULL,
+    sku VARCHAR(120) NOT NULL,
+    received_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+    rejected_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+    damaged_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+    inward_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+    KEY idx_grn_lines (grn_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+
+  // The colours of a style's kurta, pant and dupatta, filled in by the team (Inventory Ageing).
+  ['style_colours', `CREATE TABLE style_colours (
+    style VARCHAR(120) NOT NULL PRIMARY KEY,
+    kurta VARCHAR(60) NOT NULL DEFAULT '',
+    pant VARCHAR(60) NOT NULL DEFAULT '',
+    dupatta VARCHAR(60) NOT NULL DEFAULT '',
+    updated_by_name VARCHAR(120) NOT NULL DEFAULT '',
+    updated_at DATETIME NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+
   // Production checklist (Inventory → Production Checklist): a row per style
   // being made, the team's own steps, and one tick per style and step.
   ['prodcheck_steps', `CREATE TABLE prodcheck_steps (
@@ -1354,6 +1409,41 @@ const COLUMNS = [
   ['sample_styles', 'vendor_id', `INT NULL AFTER price_wholesale`],
   // Who saved the style last, for the Last edited column; the history is in sample_style_log.
   ['sample_styles', 'updated_by_name', `VARCHAR(120) NOT NULL DEFAULT '' AFTER created_by`],
+  // Vendor PO in the client's chosen layout (10 Dec 2026): a vendor GSTIN, validity dates,
+  // merchandiser, GST on the PO, and per line barcode, HSN, colour, size, design no.,
+  // qty per set, MRP, rate and amount. Old POs keep these empty and still print.
+  // A receiving challan (goods received, pending QC) becomes a GRN once QC is done.
+  // Shopify gives every size of a product the same SKU (BUNA-IH-106 for S, M, L...), so the size lives only in the
+  // variant ("S"). NULL = the line was read before the variant was kept; '' = a product with no variants.
+  ['sfy_order_items', 'variant_title', `VARCHAR(120) NULL AFTER sku_name`],
+  ['grns', 'challan_no', `VARCHAR(20) NOT NULL DEFAULT '' AFTER grn_no`],
+  ['grns', 'qc_status', `VARCHAR(12) NOT NULL DEFAULT 'Done' AFTER inward_source`],
+  ['grns', 'qc_date', `DATE NULL AFTER qc_status`],
+  ['grns', 'inward_source', `VARCHAR(12) NOT NULL DEFAULT '' AFTER inward_date`],
+  ['stock_batches', 'receive_date', `DATE NULL AFTER inward_date`],
+  ['stock_batches', 'grn_id', `INT NULL AFTER note`],
+  ['vendor_book', 'gstin', `VARCHAR(20) NOT NULL DEFAULT '' AFTER company`],
+  ['vendor_pos', 'valid_from', `DATE NULL AFTER po_date`],
+  ['vendor_pos', 'valid_upto', `DATE NULL AFTER valid_from`],
+  ['vendor_pos', 'merchandiser', `VARCHAR(120) NOT NULL DEFAULT '' AFTER valid_upto`],
+  ['vendor_pos', 'gst_rate', `DECIMAL(5,2) NULL AFTER total_qty`],
+  ['vendor_pos', 'subtotal', `DECIMAL(14,2) NULL AFTER gst_rate`],
+  ['vendor_pos', 'gst_amount', `DECIMAL(14,2) NULL AFTER subtotal`],
+  ['vendor_pos', 'round_off', `DECIMAL(6,2) NULL AFTER gst_amount`],
+  ['vendor_pos', 'net_amount', `DECIMAL(14,2) NULL AFTER round_off`],
+  ['vendor_po_lines', 'barcode', `VARCHAR(60) NOT NULL DEFAULT '' AFTER particular`],
+  ['vendor_po_lines', 'hsn', `VARCHAR(20) NOT NULL DEFAULT '' AFTER barcode`],
+  ['vendor_po_lines', 'colour', `VARCHAR(60) NOT NULL DEFAULT '' AFTER hsn`],
+  ['vendor_po_lines', 'size', `VARCHAR(40) NOT NULL DEFAULT '' AFTER colour`],
+  ['vendor_po_lines', 'design_no', `VARCHAR(80) NOT NULL DEFAULT '' AFTER size`],
+  ['vendor_po_lines', 'qty_per_set', `DECIMAL(10,3) NULL AFTER design_no`],
+  ['vendor_po_lines', 'mrp', `DECIMAL(12,2) NULL AFTER qty_per_set`],
+  ['vendor_po_lines', 'rate', `DECIMAL(12,2) NULL AFTER unit`],
+  ['vendor_po_lines', 'amount', `DECIMAL(14,2) NULL AFTER rate`],
+  // Photos on a PO (10 Dec 2026): one per item, and a front and a back for the whole PO. Drive links.
+  ['vendor_po_lines', 'image_url', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER remarks`],
+  ['vendor_pos', 'front_image', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER notes`],
+  ['vendor_pos', 'back_image', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER front_image`],
   // The same details on a prospect, so they are written down before the first order.
   // The content calendar became one per brand; everything before was Bunai's.
   ['content_calendar_months', 'brand', `VARCHAR(20) NOT NULL DEFAULT 'bunai' FIRST`],
@@ -1760,9 +1850,13 @@ const BACKFILLS = [
   // Stock is NOT a union. Stock means "right now", and right now lives only in
   // Unicommerce — vin_inventory is all zeros since inventory moved, and adding
   // it would contribute nothing but noise.
+  // Myntra Gujarat is left out of the stock views (10 Dec 2026): it is no longer worked on, holds no
+  // stock, and the client asked for all its SKUs gone from the stock screens. The rows stay in
+  // uni_inventory and its history in uni_inventory_daily, untouched; to bring it back, take the
+  // WHERE off these two views (and the facility off the sync's skip list).
   [`CREATE OR REPLACE VIEW ims_inventory AS
       SELECT sku, facility AS warehouse, inventory AS qty, synced_at
-        FROM uni_inventory`, 'view ims_inventory'],
+        FROM uni_inventory WHERE facility <> 'MYNTRA_GUJRAT'`, 'view ims_inventory'],
   [`CREATE OR REPLACE VIEW ims_skus AS
       SELECT sku, name AS description, enabled AS is_active
         FROM uni_items`, 'view ims_skus'],
@@ -1774,7 +1868,7 @@ const BACKFILLS = [
   // Same reasoning as ims_inventory: stock reads Unicommerce only.
   [`CREATE OR REPLACE VIEW ims_inventory_daily AS
       SELECT day, sku, facility AS warehouse, inventory AS qty
-        FROM uni_inventory_daily`, 'view ims_inventory_daily'],
+        FROM uni_inventory_daily WHERE facility <> 'MYNTRA_GUJRAT'`, 'view ims_inventory_daily'],
   [`CREATE OR REPLACE VIEW ims_sync_log AS
       SELECT id, CASE WHEN kind = 'stock' THEN 'inventory' ELSE kind END AS kind,
              started_at, ended_at, rows_seen, ok, error
@@ -1892,7 +1986,15 @@ const BACKFILLS = [
       UNION ALL
       -- The history's lines, behind the same cutover as its orders, so the two
       -- views always describe the same set of orders.
-      SELECT i.order_no, s.order_date, i.sku, i.sku_name, NULL, i.status,
+      -- The size is put on the end of the SKU, as in Unicommerce: BUNA-IH-106 + variant "S" is BUNA-IH-106-S, the
+      -- SKU the stock and the other channels use. A variant that is not a size (or none) leaves the SKU as it is.
+      SELECT i.order_no, s.order_date,
+             CASE WHEN i.sku IS NOT NULL AND i.sku <> ''
+                       AND UPPER(REPLACE(TRIM(SUBSTRING_INDEX(i.variant_title, ' / ', 1)), ' ', ''))
+                           IN ('XXS','XS','S','M','L','XL','XXL','XXXL','2XL','3XL','4XL','5XL','6XL','FREE','ONESIZE')
+                  THEN CONCAT(i.sku, '-', UPPER(REPLACE(TRIM(SUBSTRING_INDEX(i.variant_title, ' / ', 1)), ' ', '')))
+                  ELSE i.sku END,
+             i.sku_name, NULL, i.status,
              i.order_qty,
              CASE WHEN i.status = 'cancelled' THEN 0 ELSE i.order_qty END,
              CASE WHEN i.status = 'cancelled' THEN i.order_qty ELSE 0 END,

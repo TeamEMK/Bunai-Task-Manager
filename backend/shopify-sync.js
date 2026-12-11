@@ -53,7 +53,7 @@ query Orders($q: String!, $cursor: String) {
       billingAddress { city province zip countryCodeV2 }
       lineItems(first: 100) {
         nodes {
-          sku title quantity
+          sku title variantTitle quantity
           originalUnitPriceSet { shopMoney { amount } }
           totalDiscountSet { shopMoney { amount } }
         }
@@ -108,6 +108,13 @@ async function syncOrders({ days = DAYS } = {}) {
   const runId = ins.insertId;
 
   try {
+    // Lines read before the size (variant) was kept have no size: the next run goes back far enough to read
+    // them again, once, and the sizes fill in. Lines of a product with no variants are stored as '' so this
+    // does not repeat for ever.
+    const [[stale]] = await db.query(
+      `SELECT COUNT(*) n FROM sfy_order_items i JOIN sfy_orders s ON s.order_no = i.order_no
+        WHERE i.variant_title IS NULL AND s.order_date >= UTC_TIMESTAMP() - INTERVAL 100 DAY`);
+    if (Number(stale.n) > 0) days = Math.max(days, 100);
     const from = shopify.istDayToUtcIso(days);
     const q = `created_at:>=${from}`;
     log(`Shopify orders — last ${days} days (from ${shopify.toIst(from)} IST)`);
@@ -151,7 +158,7 @@ async function syncOrders({ days = DAYS } = {}) {
 
         for (const it of (o.lineItems && o.lineItems.nodes) || []) {
           itemRows.push([
-            txt(o.name, 60), txt(it.sku, 160), txt(it.title, 500),
+            txt(o.name, 60), txt(it.sku, 160), txt(it.title, 500), txt(it.variantTitle, 120) || '',
             o.cancelledAt ? 'cancelled' : 'fulfilled',
             Number(it.quantity) || 0,
             it.originalUnitPriceSet ? num(it.originalUnitPriceSet.shopMoney.amount) : null,
@@ -190,7 +197,7 @@ async function syncOrders({ days = DAYS } = {}) {
           [[...new Set(itemRows.map((r) => r[0]))]]);
         await db.query(
           `INSERT INTO sfy_order_items
-             (order_no, sku, sku_name, status, order_qty, unit_price, discount_amt)
+             (order_no, sku, sku_name, variant_title, status, order_qty, unit_price, discount_amt)
            VALUES ?`, [itemRows]);
       }
 

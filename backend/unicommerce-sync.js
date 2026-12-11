@@ -214,7 +214,8 @@ async function syncStock() {
       throw new Error('uni_items khaali hai — pehle chalao: node backend/unicommerce-sync.js items');
     }
 
-    const facilities = await facilityCodes();
+    // Myntra Gujarat is no longer worked on (10 Dec 2026): its stock is not pulled, its old rows stay as they are.
+    const facilities = (await facilityCodes()).filter(f => f !== 'MYNTRA_GUJRAT');
     log(`  ${skus.length} SKUs × ${facilities.length} facility (${facilities.join(', ')})`);
 
     let seen = 0;

@@ -26,6 +26,7 @@ function fromBody(b) {
   return {
     vendor_name: clip(b.vendor_name, 160),
     company: clip(b.company, 200),
+    gstin: clip(b.gstin, 20).toUpperCase(),
     address: clip(b.address, 600),
     phone: clip(b.phone, 40),
     styles: JSON.stringify(styles),
@@ -40,7 +41,7 @@ const shape = (r) => {
 
 router.get('/vendors', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const rows = await db.rows(
-    `SELECT v.id, v.vendor_name, v.company, v.address, v.phone, v.styles,
+    `SELECT v.id, v.vendor_name, v.company, v.gstin, v.address, v.phone, v.styles,
             DATE_FORMAT(v.updated_at + INTERVAL 330 MINUTE, '%e %b %Y') AS updated_at_ist,
             (SELECT COUNT(*) FROM vendor_calls c WHERE c.vendor_id = v.id) AS calls,
             (SELECT DATE_FORMAT(MAX(c.call_date), '%Y-%m-%d') FROM vendor_calls c WHERE c.vendor_id = v.id) AS last_call,
@@ -54,9 +55,9 @@ router.post('/vendors', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const d = fromBody(req.body || {});
   if (!d.vendor_name) throw httpError(400, 'The vendor name is required');
   const [ins] = await db.query(
-    `INSERT INTO vendor_book (vendor_name, company, address, phone, styles, created_by, created_at, updated_at)
-     VALUES (?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-    [d.vendor_name, d.company, d.address, d.phone, d.styles, req.session.userId]);
+    `INSERT INTO vendor_book (vendor_name, company, gstin, address, phone, styles, created_by, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, req.session.userId]);
   res.json({ id: ins.insertId });
 }));
 
@@ -65,8 +66,8 @@ router.put('/vendors/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const d = fromBody(req.body || {});
   if (!d.vendor_name) throw httpError(400, 'The vendor name is required');
   const [r] = await db.query(
-    `UPDATE vendor_book SET vendor_name=?, company=?, address=?, phone=?, styles=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
-    [d.vendor_name, d.company, d.address, d.phone, d.styles, id]);
+    `UPDATE vendor_book SET vendor_name=?, company=?, gstin=?, address=?, phone=?, styles=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
+    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, id]);
   if (!r.affectedRows) throw httpError(404, 'That vendor no longer exists.');
   res.json({ success: true });
 }));

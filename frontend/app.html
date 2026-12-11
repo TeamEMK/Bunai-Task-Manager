@@ -204,6 +204,10 @@
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h4M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v5h5"/></svg>
       <span class="nav-label-text">Vendor PO</span>
     </div>
+    <div class="nav-item" id="nav-ageing" style="display:none" onclick="navigate('ageing',this)">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <span class="nav-label-text">Inventory Ageing</span>
+    </div>
 
     <div class="nav-section" id="navsec-mulmul">Mulmul</div>
     <div class="nav-item" id="nav-mulmulcost" style="display:none" onclick="navigate('mulmulcost',this)">
@@ -563,6 +567,9 @@
         <option value="45">Sold: 45 days</option>
         <option value="90">Sold: 90 days</option>
       </select>
+      <input type="hidden" id="stockQMin"/><input type="hidden" id="stockQMax"/><input type="hidden" id="stockSMin"/><input type="hidden" id="stockSMax"/>
+      <input type="hidden" id="stockFSku"/><input type="hidden" id="stockFName"/><input type="hidden" id="stockSort"/>
+      <a href="#" id="stockClearF" onclick="stockClearFilters();return false" style="font-size:12px;color:var(--brand-deep);display:none">Clear filters</a>
       <button class="btn btn-sm" onclick="loadStock()">Refresh</button>
       <button class="btn btn-sm" id="stockSyncGhBtn" onclick="runVinSync('stock')" title="Pull the latest stock, orders & returns (runs on GitHub, ~2 min)">↻ Sync now</button>
       <button class="btn btn-sm" id="stockLiveBtn" onclick="liveCheckStock()" title="Ask Unicommerce for the current stock of the SKUs shown">⚡ Live check</button>
@@ -570,9 +577,10 @@
       <span id="stockSynced" style="font-size:12px;color:var(--faint);margin-left:auto"></span>
     </div>
 
+    <div id="stockPagerTop" style="margin:0 2px 8px;font-size:12.5px;color:var(--muted-foreground)"></div>
     <div class="table-container">
       <table>
-        <thead><tr><th style="width:44px">#</th><th id="stockSkuHeader">SKU</th><th>Product</th><th>Warehouse</th><th style="text-align:right">Qty</th><th style="text-align:right" id="stockSoldHeader">Sold (MTD)</th></tr></thead>
+        <thead><tr id="stockHead"><th style="width:44px">#</th><th id="stockSkuHeader">SKU</th><th>Product</th><th>Warehouse</th><th style="text-align:right">Qty</th><th style="text-align:right" id="stockSoldHeader">Sold (MTD)</th></tr></thead>
         <tbody id="stockBody"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
       </table>
     </div>
@@ -707,15 +715,16 @@
 
     <div style="display:flex;align-items:center;gap:8px;margin:0 2px 8px;flex-wrap:wrap">
       <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)">Shipments</div>
-      <select id="shipmentsStatusFilter" onchange="renderShipmentsList()" style="margin-left:auto">
+      <select id="shipmentsStatusFilter" onchange="renderShipmentsList(true)" style="margin-left:auto">
         <option value="">All status</option>
         <option value="pending">Not dispatched</option>
         <option value="transit">In transit</option>
         <option value="DELIVERED">Delivered</option>
         <option value="CANCELLED">Cancelled</option>
       </select>
-      <input id="shipmentsSearch" type="text" placeholder="Search shipment, order, AWB, invoice, city…" oninput="renderShipmentsList()" style="min-width:240px;max-width:340px"/>
+      <input id="shipmentsSearch" type="text" placeholder="Search shipment, order, AWB, invoice, city…" oninput="shipDebounced()" style="min-width:240px;max-width:340px"/>
     </div>
+    <div id="shipmentsPagerTop" style="margin:0 2px 8px;font-size:12.5px;color:var(--muted-foreground)"></div>
     <div class="table-container">
       <table>
         <thead><tr><th>Shipment</th><th>Order</th><th>Channel</th><th>Courier</th><th>AWB</th><th>Status</th><th>Dispatched</th><th>Delivered</th><th>City</th><th style="text-align:right">COD</th></tr></thead>
@@ -834,6 +843,36 @@
     </div>
   </div>
 
+  <div id="page-ageing" class="page">
+    <div id="agBuckets" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));margin:0 2px 14px"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin:0 2px 8px;flex-wrap:wrap">
+      <input id="agSearch" type="text" placeholder="Search SKU, product, category…" oninput="agDebounced()" style="min-width:230px;max-width:330px"/>
+      <select id="agWarehouse" onchange="loadAgeing()"><option value="">All warehouses</option></select>
+      <select id="agSource" onchange="loadAgeing()" title="Where the inward date comes from">
+        <option value="">All date sources</option><option value="Entered">Entered batches</option><option value="Estimated">Estimated from stock history</option></select>
+      <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted-foreground)">Age (days)
+        <input id="agMin" type="text" inputmode="numeric" placeholder="min" oninput="agDebounced()" style="width:60px;text-align:right"/>–
+        <input id="agMax" type="text" inputmode="numeric" placeholder="max" oninput="agDebounced()" style="width:60px;text-align:right"/></span>
+      <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer" title="One row per style, with the average age; click it to see every SKU"><input type="checkbox" id="agGroup" checked onchange="agToggleGroup(this.checked)"/> Group by style</label>
+      <a href="#" id="agClear" onclick="agClearFilters();return false" style="font-size:12px;color:var(--brand-deep);display:none">Clear filters</a>
+      <span id="agNote" style="font-size:12px;color:var(--muted-foreground)"></span>
+      <span style="flex:1"></span>
+      <span id="agRti" style="font-size:12px;color:var(--muted-foreground)" title="Average days from receiving the goods to putting them live on the website, over the GRNs that have both dates"></span>
+      <button class="btn btn-primary" onclick="grnOpen(0,'challan')">+ Receive goods</button>
+      <button class="btn btn-outline" onclick="grnListOpen()">Challans &amp; GRN</button>
+      <button class="btn btn-outline" onclick="agBatchOpen()">+ Inward batch</button>
+      <button class="btn btn-outline" onclick="agBulkOpen()">⤒ Upload batches</button>
+      <button class="btn btn-primary" onclick="agDownload(this)">⬇ Download Excel</button>
+    </div>
+    <div id="agHistoryNote" style="margin:0 2px 10px;font-size:12px;color:var(--faint)"></div>
+    <div class="table-container" style="overflow-x:auto">
+      <table>
+        <thead id="agHead"></thead>
+        <tbody id="agBody"><tr><td colspan="14" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
   <div id="page-vendorpo" class="page">
     <div style="display:flex;align-items:center;gap:8px;margin:0 2px 10px;flex-wrap:wrap">
       <input id="vpoSearch" type="text" placeholder="Search PO no., vendor, company, particular…" oninput="vpoDraw()" style="min-width:260px;max-width:380px"/>
@@ -844,8 +883,8 @@
     <div class="table-container" style="overflow-x:auto">
       <table>
         <thead><tr><th>PO No.</th><th>Date</th><th>Vendor name</th><th>Vendor company</th><th>Particulars</th>
-          <th style="text-align:right">Total qty</th><th>Made by</th><th>Action</th></tr></thead>
-        <tbody id="vpoBody"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+          <th style="text-align:right">Total qty</th><th style="text-align:right">Net amount</th><th>Made by</th><th>Action</th></tr></thead>
+        <tbody id="vpoBody"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -894,6 +933,7 @@
       <span style="flex:1"></span>
       <button class="btn btn-primary" onclick="mcOpen()">+ Add product</button>
     </div>
+    <div id="mcPagerTop" style="margin:0 2px 8px;font-size:12.5px;color:var(--muted-foreground)"></div>
     <div class="table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch">
       <table class="table">
         <thead id="mcHead"><tr>
@@ -936,6 +976,7 @@
       <button class="btn btn-primary" onclick="sampleOpen()">+ Add style</button>
     </div>
 
+    <div id="samplePagerTop" style="margin:0 2px 8px;font-size:12.5px;color:var(--muted-foreground)"></div>
     <div class="table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch">
       <table class="table">
         <thead>
@@ -2205,6 +2246,7 @@
       <div class="form-group"><label>Vendor name *</label><input type="text" id="vbName" placeholder="Who you deal with"/></div>
       <div class="form-group"><label>Vendor company</label><input type="text" id="vbCompany" placeholder="Company / firm name"/></div>
     </div>
+    <div class="form-group"><label>GSTIN <span style="color:var(--faint);font-weight:400;font-size:11px">(shown on the PO)</span></label><input type="text" id="vbGstin" maxlength="20" placeholder="08AFMPN5435K1ZY" style="text-transform:uppercase"/></div>
     <div class="form-group"><label>Company address</label><textarea id="vbAddress" rows="2" placeholder="Shop / factory address, city, pincode"></textarea></div>
     <div class="form-row">
       <div class="form-group"><label>Phone</label><input type="text" id="vbPhone" placeholder="9876543210"/></div>
@@ -2234,7 +2276,7 @@
 
 <!-- ── Vendor PO: a vendor, the date, and any number of particulars ── -->
 <div class="modal-overlay" id="vpoModal">
-  <div class="modal" style="width:860px;max-width:95vw;max-height:92vh;overflow:auto">
+  <div class="modal" style="width:1240px;max-width:96vw;max-height:92vh;overflow:auto">
     <h3 id="vpoModalTitle">New PO</h3>
     <div id="vpoMeta" style="margin:-6px 0 12px;font-size:12.5px;color:var(--muted-foreground)"></div>
     <input type="hidden" id="vpoEditId"/>
@@ -2244,17 +2286,48 @@
         <div id="vpoVendorHint" style="font-size:11.5px;color:var(--faint);margin-top:4px"></div></div>
       <div class="form-group"><label>Vendor company</label>
         <input type="text" id="vpoCompany" placeholder="Fills in from the Vendor Name list"/></div>
-      <div class="form-group" style="max-width:190px"><label>Date</label>
+      <div class="form-group" style="max-width:170px"><label>Date</label>
         <input type="date" id="vpoDate"/></div>
     </div>
+    <div class="form-row">
+      <div class="form-group"><label>Valid from</label><input type="date" id="vpoValidFrom"/></div>
+      <div class="form-group"><label>Valid upto</label><input type="date" id="vpoValidUpto"/></div>
+      <div class="form-group"><label>Merchandiser</label>
+        <input type="text" id="vpoMerch" maxlength="120" placeholder="Fills in with your name"/></div>
+      <div class="form-group" style="max-width:170px"><label>GST %</label>
+        <input type="text" id="vpoGst" list="vpoGstList" inputmode="decimal" oninput="vpoRecalc()" placeholder="5"/>
+        <datalist id="vpoGstList"><option value="0"/><option value="5"/><option value="12"/><option value="18"/></datalist></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Front image <span style="color:var(--faint);font-weight:400;font-size:11px">(printed on the PO)</span></label>
+        <input type="hidden" id="vpoFront"/><input type="file" id="vpoFrontFile" accept="image/*" style="display:none" onchange="vpoPhotoPick(this,'front')"/>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline btn-sm" id="vpoFrontBtn" onclick="document.getElementById('vpoFrontFile').click()">Upload photo</button>
+          <img id="vpoFrontImg" alt="" referrerpolicy="no-referrer" style="display:none;height:54px;border:1px solid var(--border);border-radius:6px"/>
+          <a href="#" id="vpoFrontClear" onclick="vpoPhotoClear('front');return false" style="display:none;font-size:12px;color:#b91c1c">Remove</a></div></div>
+      <div class="form-group"><label>Back image</label>
+        <input type="hidden" id="vpoBack"/><input type="file" id="vpoBackFile" accept="image/*" style="display:none" onchange="vpoPhotoPick(this,'back')"/>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline btn-sm" id="vpoBackBtn" onclick="document.getElementById('vpoBackFile').click()">Upload photo</button>
+          <img id="vpoBackImg" alt="" referrerpolicy="no-referrer" style="display:none;height:54px;border:1px solid var(--border);border-radius:6px"/>
+          <a href="#" id="vpoBackClear" onclick="vpoPhotoClear('back');return false" style="display:none;font-size:12px;color:#b91c1c">Remove</a></div></div>
+    </div>
     <div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground);margin:6px 0 4px">Particulars</div>
-    <table class="vpo-lines" style="width:100%;border-collapse:collapse">
-      <thead><tr><th style="width:34px">#</th><th>Particular *</th><th style="width:110px">Quantity</th><th style="width:100px">Unit</th><th style="width:200px">Remarks</th><th style="width:34px"></th></tr></thead>
+    <div style="overflow-x:auto">
+    <table class="vpo-lines" style="width:100%;min-width:1420px;border-collapse:collapse">
+      <thead><tr><th style="width:30px">#</th><th style="width:74px">Photo</th><th style="min-width:150px">Particular *</th><th style="width:124px">Barcode</th><th style="width:100px">HSN</th>
+        <th style="width:80px">Colour</th><th style="width:70px">Size</th><th style="width:130px">Design No.</th><th style="width:64px">Qty/Set</th>
+        <th style="width:70px">MRP</th><th style="width:84px">Quantity</th><th style="width:86px">Unit</th><th style="width:78px">Rate</th>
+        <th style="width:92px;text-align:right">Amount</th><th style="width:140px">Remarks</th><th style="width:34px"></th></tr></thead>
       <tbody id="vpoLines"></tbody>
     </table>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;flex-wrap:wrap;gap:8px">
+    </div>
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-top:8px;flex-wrap:wrap;gap:8px">
       <button class="btn btn-outline btn-sm" onclick="vpoAddLine()">+ Add particular</button>
-      <div style="font-size:15px">Total quantity: <b id="vpoTotal" style="color:var(--brand-deep)">0</b></div>
+      <div style="font-size:14px;line-height:1.9;text-align:right">
+        Total quantity: <b id="vpoTotal" style="color:var(--brand-deep)">0</b><br>
+        Total: <b id="vpoSub">—</b> &nbsp;·&nbsp; GST: <b id="vpoGstAmt">—</b><br>
+        Net amount: <b id="vpoNet" style="color:var(--brand-deep);font-size:16px">—</b></div>
     </div>
     <div class="form-group" style="margin-top:12px"><label>Notes (optional)</label>
       <textarea id="vpoNotes" rows="2" placeholder="Delivery time, instructions for the vendor…"></textarea></div>
@@ -2264,6 +2337,94 @@
       <button class="btn btn-outline" id="vpoDlBtn" style="display:none" title="The PO as last saved">⬇ Download PO</button>
       <button class="btn btn-primary" onclick="vpoSave(this)">Save PO</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="agDetailModal">
+  <div class="modal" style="width:980px;max-width:96vw;max-height:92vh;overflow:auto">
+    <h3 id="agdTitle">Style</h3>
+    <div id="agdBody"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('agDetailModal')">Close</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="grnListModal">
+  <div class="modal" style="width:1180px;max-width:96vw;max-height:92vh;overflow:auto">
+    <h3>Receiving - challans and GRN</h3>
+    <div id="grnAvg" style="margin:-6px 0 8px;font-size:13px;color:var(--muted-foreground)"></div>
+    <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:8px">Goods come in → a <b>challan</b> is given to the vendor (pending QC) → after QC the <b>GRN</b> is made with accepted, rejected and damaged → the stock goes live in Unicommerce and the ageing starts by itself.</div>
+    <div id="grnTabs" class="lv-tabs" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+      <input id="grnSearch" type="text" placeholder="Search SKU, product, GRN, vendor…" oninput="grnDebounced()" style="min-width:240px;max-width:340px"/>
+      <span id="grnTotal" style="font-size:12.5px;color:var(--muted-foreground)"></span></div>
+    <div style="overflow-x:auto"><table><thead id="grnListHead"></thead><tbody id="grnListBody"></tbody></table></div>
+    <div class="modal-footer" style="justify-content:space-between"><button class="btn btn-outline" onclick="closeModal('grnListModal')">Close</button>
+      <span style="display:flex;gap:8px"><button class="btn btn-outline" onclick="grnOpen(0,'grn')" title="Goods that were checked on the spot, no challan">+ GRN (already checked)</button>
+      <button class="btn btn-primary" onclick="grnOpen(0,'challan')">+ Receive goods</button></span></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="grnModal">
+  <div class="modal" style="width:1000px;max-width:96vw;max-height:92vh;overflow:auto">
+    <h3 id="grnTitle">New GRN</h3>
+    <div id="grnHint" style="margin:-6px 0 12px;font-size:12.5px;color:var(--muted-foreground)"></div>
+    <input type="hidden" id="grnEditId"/>
+    <div class="form-row">
+      <div class="form-group"><label>Vendor</label><select id="grnVendor"><option value="">—</option></select></div>
+      <div class="form-group" style="max-width:170px"><label>Received on *</label><input type="date" id="grnReceive"/></div>
+      <div class="form-group" id="grnQcWrap" style="max-width:170px;display:none"><label>QC done on</label><input type="date" id="grnQcDate"/></div>
+      <div class="form-group" id="grnInwardWrap" style="max-width:200px"><label>Inward on (empty = from Unicommerce)</label><input type="date" id="grnInward"/></div>
+    </div>
+    <div class="form-group"><label>Note (challan / invoice no. etc.)</label><input type="text" id="grnNote" maxlength="500"/></div>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:8px 0">
+      <div class="form-group" style="margin:0;flex:1;min-width:240px"><label>Style or SKU - to fill in all its sizes</label>
+        <input type="text" id="grnStyleQ" placeholder="e.g. BUNA-IH-106" onkeydown="if(event.key==='Enter'){grnAddStyle();return false}"/></div>
+      <button class="btn btn-outline" onclick="grnAddStyle()">Add sizes</button>
+      <button class="btn btn-outline" onclick="grnAddLine()">+ Add a SKU</button>
+    </div>
+    <div style="overflow-x:auto"><table class="vpo-lines" style="width:100%;min-width:760px;border-collapse:collapse">
+      <thead><tr><th style="width:30px">#</th><th style="min-width:200px">SKU</th><th>Product</th><th style="width:90px">Received</th><th class="grn-bad" style="width:90px">Rejected</th><th class="grn-bad" style="width:90px">Damaged</th><th class="grn-bad" style="width:80px;text-align:right">Accepted</th><th style="width:34px"></th></tr></thead>
+      <tbody id="grnLines"></tbody></table></div>
+    <div style="text-align:right;font-size:14px;margin-top:6px">Received <b id="grnTotRec">0</b><span class="grn-bad"> · Rejected+damaged <b id="grnTotBad">0</b> · <b>Accepted</b> <b id="grnTotIn" style="color:var(--brand-deep)">0</b></span></div>
+    <div id="grnErr" style="display:none;color:#dc2626;font-size:13px;margin-top:8px"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('grnModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="grnSave(this)">Save GRN</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="agBatchModal">
+  <div class="modal" style="width:560px;max-width:94vw;max-height:92vh;overflow:auto">
+    <h3>Inward batch</h3>
+    <div style="margin:-6px 0 12px;font-size:12.5px;color:var(--muted-foreground)">One delivery of one SKU: the day it was inwarded and how many. The ageing of that stock counts from this date.</div>
+    <div class="form-row">
+      <div class="form-group"><label>SKU *</label><input type="text" id="agbSku" placeholder="BUNA-IH-106-M" oninput="agbSkuList()" list="agbSkus"/><datalist id="agbSkus"></datalist></div>
+      <div class="form-group" style="max-width:130px"><label>Qty *</label><input type="text" id="agbQty" inputmode="decimal"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Inward date *</label><input type="date" id="agbInward"/></div>
+      <div class="form-group"><label>Received from vendor</label><input type="date" id="agbReceive"/></div>
+    </div>
+    <div class="form-group"><label>Note (GRN no. etc.)</label><input type="text" id="agbNote" maxlength="255"/></div>
+    <div id="agbErr" style="display:none;color:#dc2626;font-size:13px;margin-top:6px"></div>
+    <div id="agbList" style="margin-top:10px"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('agBatchModal')">Close</button>
+      <button class="btn btn-primary" onclick="agBatchSave(this)">Save batch</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="agBulkModal">
+  <div class="modal" style="width:640px;max-width:94vw;max-height:92vh;overflow:auto">
+    <h3>Upload inward batches</h3>
+    <div style="font-size:13px;color:var(--muted-foreground);line-height:1.6;margin:-4px 0 12px">
+      Excel with <b>SKU, Inward Date, Qty</b> (and optionally Receive Date, Note), one batch per row.
+      <a href="#" onclick="agTemplate();return false" style="color:var(--brand-deep);font-weight:600">Download the template</a>.
+      A SKU not in the stock list is skipped; the same file twice adds nothing twice.</div>
+    <div class="alert error" id="agBulkErr" style="display:none"></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="agBulkFile" accept=".xlsx" style="flex:1;min-width:200px;font-size:13px"/>
+      <button class="btn btn-primary" onclick="agBulkSend(this)">Upload</button></div>
+    <div id="agBulkResult" style="margin-top:12px"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('agBulkModal')">Close</button></div>
   </div>
 </div>
 
@@ -2303,6 +2464,7 @@
   </div>
 </div>
 
+<div id="stockFilterPop" style="display:none;position:fixed;z-index:1200;width:260px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px 14px;font-size:13px"></div>
 <div id="sampleFilterPop" style="display:none;position:fixed;z-index:1200;width:280px;background:var(--card);border:1px solid var(--border);
   border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px 14px;font-size:13px"></div>
 

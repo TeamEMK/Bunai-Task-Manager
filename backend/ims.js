@@ -24,6 +24,7 @@ const HANDLERS = {
   getSalesRankData:   (...a) => imsData.getSalesRankData(...a),
   getSKUSalesData:    (...a) => imsData.getSKUSalesData(...a),
   getTopProductsData: (...a) => imsData.getTopProductsData(...a),
+  getNetSalesData:    (...a) => imsData.getNetSalesData(...a),
 };
 
 module.exports = { HANDLERS };

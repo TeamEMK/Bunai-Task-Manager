@@ -38,6 +38,12 @@ async function reorderPlan(soldDays, mtd) {
 const router = express.Router();
 
 const ROW_LIMIT = 500;
+// Myntra Gujarat (the Surat facility's code in Unicommerce) is no longer worked
+// on and holds no stock, yet its 2,400 zero rows filled the Stock list. The
+// client asked for it gone from this page (9 Dec 2026). Only this page: the
+// Warehouse page, the sync and the IMS still see it, and it comes back by
+// emptying this one constant.
+const HIDDEN_WH = 'MYNTRA_GUJRAT';
 // Clubbing has to see every row before it can add anything up — a product cut
 // off at row 500 would report a fraction of its stock as the whole. This cap
 // only exists so a runaway table cannot take the page down; hitting it is
@@ -109,6 +115,25 @@ router.get('/stock', requireAuth, async (req, res) => {
     const asked = String(req.query.groupBy || 'sku');
     const grouping = (skuGroup.isMode(asked) && asked !== 'sku') ? asked : null;
 
+    // Pages of ROW_LIMIT rows, and the Qty / Sold range filters. A bare number or
+    // nothing: anything else is ignored rather than guessed at.
+    const numQ = (v) => { const t = String(v == null ? '' : v).trim(); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
+    const page = Math.max(0, Math.min(1000, parseInt(req.query.page, 10) || 0));
+    const offset = page * ROW_LIMIT;
+    const qMin = numQ(req.query.qmin), qMax = numQ(req.query.qmax), sMin = numQ(req.query.smin), sMax = numQ(req.query.smax);
+    // Sold is only known after the orders are joined in, so a Sold filter reads
+    // every row first (as reorder, the cards and clubbing do) and pages afterwards.
+    const soldFilter = sMin != null || sMax != null;
+    // Sort by a column heading (as in a spreadsheet): sku, name, warehouse, qty or sold, "-" in front for
+    // descending. Qty largest first when none is chosen. Sold is only known after the orders are joined in.
+    const sortRaw = String(req.query.sort || '');
+    const sortKey = ['sku', 'name', 'warehouse', 'qty', 'sold'].includes(sortRaw.replace(/^-/, '')) ? sortRaw.replace(/^-/, '') : 'qty';
+    const userSort = ['sku', 'name', 'warehouse', 'qty', 'sold'].includes(sortRaw.replace(/^-/, ''));
+    const sortDesc = userSort ? sortRaw[0] === '-' : true;
+    // "Contains" filters from the SKU and Product headings.
+    const fSku = (req.query.fsku || '').trim().slice(0, 80), fName = (req.query.fname || '').trim().slice(0, 120);
+    const scan = !!(grouping || reorder || view || soldFilter || (userSort && sortKey === 'sold'));
+
     // One warehouse, or all of them. It only ever reaches a query as a bound
     // parameter; the shape check just keeps nonsense out. A name that is not a
     // real warehouse finds no rows, and the reply says no warehouse was chosen.
@@ -116,11 +141,12 @@ router.get('/stock', requireAuth, async (req, res) => {
     // The same filter, for each query below that reads ims_inventory as "i".
     // And one brand (Bunai, Aaheli, Mulmul, other), by the SKU's prefix.
     const brand = brands.pick(req.query.brand);
-    const whI = (wh ? ' AND i.warehouse = ?' : '') + (brand ? ' AND ' + brands.sql(brand, 'i.sku') : '');
+    const whI = (wh ? ' AND i.warehouse = ?' : '') + (brand ? ' AND ' + brands.sql(brand, 'i.sku') : '') + (HIDDEN_WH ? " AND i.warehouse <> '" + HIDDEN_WH + "'" : '');
     const whA = wh ? [wh] : [];
 
     const where = [];
     const args = [];
+    if (HIDDEN_WH) where.push("i.warehouse <> '" + HIDDEN_WH + "'");
     if (wh) { where.push('i.warehouse = ?'); args.push(wh); }
     if (brand) where.push(brands.sql(brand, 'i.sku'));
     if (q) { where.push('(i.sku LIKE ? OR s.description LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
@@ -130,6 +156,11 @@ router.get('/stock', requireAuth, async (req, res) => {
     // them up would report a product as low on stock because one size is.
     if (!reorder && !view && !grouping && Number.isFinite(low)) { where.push('i.qty <= ?'); args.push(low); }
     if (view === 'oos') where.push('i.qty <= 0');
+    // A clubbed row's quantity is the sum of its sizes, so Qty is filtered after clubbing there.
+    if (fSku) { where.push('i.sku LIKE ?'); args.push('%' + fSku + '%'); }
+    if (fName) { where.push('s.description LIKE ?'); args.push('%' + fName + '%'); }
+    if (!grouping && qMin != null) { where.push('i.qty >= ?'); args.push(qMin); }
+    if (!grouping && qMax != null) { where.push('i.qty <= ?'); args.push(qMax); }
 
     // Five independent reads, issued together.
     // Started now and awaited at the end, so it runs while the rows are read
@@ -154,8 +185,8 @@ router.get('/stock', requireAuth, async (req, res) => {
            FROM ims_inventory i
            LEFT JOIN ims_skus s ON s.sku = i.sku
           ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-          ORDER BY i.qty ASC, i.sku ASC
-          LIMIT ${grouping || reorder || view ? GROUP_SCAN_LIMIT : ROW_LIMIT}`, args),
+          ORDER BY ${{ sku: 'i.sku', name: "COALESCE(s.description, '')", warehouse: 'i.warehouse', qty: 'i.qty', sold: 'i.qty' }[sortKey]} ${sortDesc ? 'DESC' : 'ASC'}, i.sku ASC
+          LIMIT ${scan ? GROUP_SCAN_LIMIT : ROW_LIMIT + 1}${scan ? '' : ' OFFSET ' + offset}`, args),
       // Two questions, not one. "How old is this data?" is answered by the last
       // run that actually succeeded; "is anything wrong?" by the most recent
       // attempt. Reporting only the latest row makes good data look broken the
@@ -190,8 +221,12 @@ router.get('/stock', requireAuth, async (req, res) => {
       // Which SKUs hold stock, so the cards can also say how many products that
       // is. A product is not in the database - only in the SKU's spelling - so
       // it is worked out with the same rule the Club sizes view uses.
-      db.rows(`SELECT warehouse, sku, qty FROM ims_inventory WHERE qty > 0`),
+      db.rows('SELECT warehouse, sku, qty FROM ims_inventory WHERE qty > 0' + (HIDDEN_WH ? " AND warehouse <> '" + HIDDEN_WH + "'" : '')),
     ]);
+
+    // One row past the page says whether there is a next page.
+    const plainMore = !scan && rows.length > ROW_LIMIT;
+    if (plainMore) rows = rows.slice(0, ROW_LIMIT);
 
     // The brand sections: units of each brand in the chosen warehouse (all of
     // them when none is chosen), counted before the brand filter below.
@@ -282,8 +317,13 @@ router.get('/stock', requireAuth, async (req, res) => {
     const scanCutShort = grouping ? rows.length >= GROUP_SCAN_LIMIT : false;
     if (grouping) {
       rows = skuGroup.collapse(rows, grouping);
-      rows.sort((a, b) => (a.qty - b.qty) || String(a.sku).localeCompare(String(b.sku)));
+      rows.sort((a, b) => (b.qty - a.qty) || String(a.sku).localeCompare(String(b.sku)));
       if (!reorder && !view && Number.isFinite(low)) rows = rows.filter(r => Number(r.qty) <= low);
+      if (qMin != null) rows = rows.filter(r => Number(r.qty) >= qMin);
+      if (qMax != null) rows = rows.filter(r => Number(r.qty) <= qMax);
+    }
+    if (soldFilter) {
+      rows = rows.filter(r => (sMin == null || Number(r.sold) >= sMin) && (sMax == null || Number(r.sold) <= sMax));
     }
 
     // How many to order, from the IMS, on every row - a clubbed row is the sum
@@ -308,16 +348,37 @@ router.get('/stock', requireAuth, async (req, res) => {
           outRows.push({ sku, warehouse: '—', qty: 0, sold: 0, description: p.productName || '', toOrder: p.toBeOrder });
         }
       }
-      outRows = outRows.sort((a, b) => b.toOrder - a.toOrder).slice(0, ROW_LIMIT);
+      outRows = outRows.sort((a, b) => b.toOrder - a.toOrder);
     }
     if (view) {
       outRows = rows.filter(r => Number(r.sold) > 0 && (view === 'sold' || Number(r.qty) <= 0))
-        .sort((a, b) => Number(b.sold) - Number(a.sold)).slice(0, ROW_LIMIT);
+        .sort((a, b) => Number(b.sold) - Number(a.sold));
     }
     if (wh === NONE) {
       outRows = noWh.map(([sku, p]) => ({ sku, warehouse: '—', qty: 0, sold: p.soldQty || 0, description: p.productName || '', toOrder: p.toBeOrder }))
-        .sort((a, b) => b.toOrder - a.toOrder).slice(0, ROW_LIMIT);
+        .sort((a, b) => b.toOrder - a.toOrder);
     }
+
+    // The Qty and Sold filters on the lists the cards open (reorder, sold, out of
+    // stock, not in any warehouse), which build their own rows.
+    if (reorder || view || wh === NONE) {
+      outRows = outRows.filter(r => (qMin == null || Number(r.qty) >= qMin) && (qMax == null || Number(r.qty) <= qMax)
+        && (sMin == null || Number(r.sold) >= sMin) && (sMax == null || Number(r.sold) <= sMax));
+    }
+    // A heading's sort on the lists that are cut here (the plain list was sorted by its query).
+    if (userSort && (scan || wh === NONE)) {
+      const val = (r) => (sortKey === 'qty' || sortKey === 'sold' ? Number(r[sortKey]) || 0
+        : String(sortKey === 'name' ? r.description : r[sortKey] === undefined ? r.sku : r[sortKey] || '').toLowerCase());
+      outRows = outRows.slice().sort((a, b) => {
+        const x = val(a), y = val(b);
+        const c = typeof x === 'number' ? x - y : x.localeCompare(y, undefined, { numeric: true });
+        return (sortDesc ? -c : c) || String(a.sku).localeCompare(String(b.sku));
+      });
+    }
+    // Pages: a plain list was paged by the query itself; everything else is cut here.
+    const paged = scan || wh === NONE;
+    const hasMore = paged ? outRows.length > offset + ROW_LIMIT : plainMore;
+    if (paged) outRows = outRows.slice(offset, offset + ROW_LIMIT);
 
     const period = await periodP;
     // The card counts SKUs, as the IMS does - for the brand and warehouse chosen.
@@ -329,7 +390,7 @@ router.get('/stock', requireAuth, async (req, res) => {
     }
 
     res.json({
-      rows: grouping ? outRows.slice(0, ROW_LIMIT) : outRows,
+      rows: outRows, page, offset, pageSize: ROW_LIMIT, hasMore,
       totals, lastSync, lastOk, counts, soldDays, mtd, period,
       warehouses: allWh.map(w => ({ warehouse: w.warehouse, units: Number(w.units) || 0, skus: Number(w.skus) || 0 })),
       brand, brandUnits,
@@ -338,9 +399,7 @@ router.get('/stock', requireAuth, async (req, res) => {
       brand,
       groupBy: grouping || 'sku',
       view,
-      truncated: scanCutShort || (reorder || view
-        ? outRows.length === ROW_LIMIT
-        : outRows.length > ROW_LIMIT || (!grouping && rows.length === ROW_LIMIT)),
+      truncated: scanCutShort,
     });
   } catch (e) {
     // A missing table means the sync has never been set up on this deployment.

@@ -31,9 +31,11 @@ const router = express.Router();
 // set up for, not the place, so it is translated here rather than shown raw.
 // "warehouse" in the label: the bunai warehouse holds every brand, and "Bunai"
 // alone was read as the Bunai brand.
+// Surat (MYNTRA_GUJRAT) is left out since 10 Dec 2026: no work is done on it any more, and the client
+// asked for all its SKUs gone. Its data is untouched; put the line below back to bring it back.
 const WAREHOUSES = {
   bunai: { code: 'bunai', label: 'Bunai warehouse' },
-  surat: { code: 'MYNTRA_GUJRAT', label: 'Surat warehouse' },
+  // surat: { code: 'MYNTRA_GUJRAT', label: 'Surat warehouse' },
 };
 // The page opens on the Bunai warehouse: Surat's stock was taken out of
 // Unicommerce in November 2026, so it opened on an empty page.

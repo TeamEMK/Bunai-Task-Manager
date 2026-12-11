@@ -37,14 +37,24 @@ const CHANNELS = ['myntra', 'shopify'];
 // The sales window travels the same way: the last 45 days (the default), the
 // last 30, or this month so far. Month to date ends at the last order on file
 // and starts on the 1st of that month.
-const WINDOWS = ['30', 'mtd'];
+// A custom window is two dates, both included: the sales are counted from the first to the second.
+const WINDOWS = ['7', '10', '30', '90', 'mtd', 'custom'];
 const channelCtx = new AsyncLocalStorage();
-const withChannel = (ch, fn, win) => channelCtx.run(
-  { channel: CHANNELS.includes(ch) ? ch : '', window: WINDOWS.includes(win) ? win : '' }, fn);
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const withChannel = (ch, fn, win, range) => {
+  const custom = win === 'custom' && range && YMD.test(range.from || '') && YMD.test(range.to || '') && range.from <= range.to;
+  return channelCtx.run({
+    channel: CHANNELS.includes(ch) ? ch : '',
+    window: custom ? 'custom' : (win !== 'custom' && WINDOWS.includes(win) ? win : ''),
+    from: custom ? range.from : '', to: custom ? range.to : '',
+  }, fn);
+};
 const ctxChannel = () => (channelCtx.getStore() || {}).channel || '';
 function windowDaysFor(clock) {
-  const w = (channelCtx.getStore() || {}).window || '';
-  if (w === '30') return 30;
+  const store = channelCtx.getStore() || {};
+  const w = store.window || '';
+  if (w === 'custom') return Math.min(365, Math.max(1, Math.round((Date.parse(store.to + 'T00:00:00Z') - Date.parse(store.from + 'T00:00:00Z')) / 86400000) + 1));
+  if (['7', '10', '30', '90'].includes(w)) return Number(w);
   if (w === 'mtd') return Math.max(1, Number(String(clock.anchor).slice(8, 10)) || 1);
   return AVG_WINDOW_DAYS;
 }
@@ -99,7 +109,10 @@ async function remember(key, fn) {
 }
 
 async function dataClock() {
-  return remember('clock', dataClockFresh);
+  const clock = await remember('clock', dataClockFresh);
+  // A custom window ends on the date chosen, not on the last order on file.
+  const store = channelCtx.getStore() || {};
+  return store.window === 'custom' ? { ...clock, anchor: store.to } : clock;
 }
 async function dataClockFresh() {
   const r = await db.one(
@@ -142,8 +155,10 @@ async function skuBaseFresh(w, c, ck) {
             COALESCE(inv.qty, 0)                             AS today_stock,
             COALESCE(sold.qty, 0)                            AS sold_qty,
             COALESCE(ret.qty, 0)                             AS returned_qty
-       FROM (SELECT sku FROM ims_skus
-             UNION SELECT sku FROM ims_inventory
+       -- Only SKUs that hold stock or sold in the window. The catalogue has 27,000 items, almost all of
+       -- them never stocked (and 42 are Shopify product-variant ID codes): listing them all made
+       -- "Critical SKUs" read 25,881 and buried the ones that matter.
+       FROM (SELECT sku FROM ims_inventory WHERE qty > 0
              UNION SELECT sku FROM sold) u
        LEFT JOIN ims_skus s ON s.sku = u.sku
        LEFT JOIN (SELECT sku, SUM(qty) qty FROM ims_inventory GROUP BY sku) inv
@@ -339,17 +354,26 @@ async function getSalesRankData(fromStr, toStr) {
       sizesByStyle.get(style).push({ sku: s.sku, size: skuGroup.splitSize(s.sku).size || '-', count: q, qty: q });
     }
 
+    // Sale price and cost from Sampling, by style, as the SKU popup has them.
+    const sampling = new Map();
+    try {
+      for (const x of await db.rows('SELECT style_id, price_website, final_costing, costing_vendor, costing_us FROM sample_styles')) {
+        sampling.set(sampleKey(x.style_id), { price: num(x.price_website), cost: num(x.final_costing) || num(x.costing_vendor) || num(x.costing_us) });
+      }
+    } catch (_) { /* no Sampling table */ }
+
     const items = sold.map((s) => {
       const b = base.get(s.sku);
+      const sp = sampling.get(sampleKey(skuGroup.styleKey(s.sku)));
       return {
         sku: s.sku,
         productName: b ? b.productName : (s.sku_name || s.sku),
         totalSales: num(s.qty),
         sizes: (sizesByStyle.get(skuGroup.styleKey(s.sku)) || []).sort((a, b2) => b2.qty - a.qty),
-        salePrice: num(s.avg_price),
+        salePrice: (sp && sp.price) || num(s.avg_price),
         value: num(s.value),
         mrp: 0,
-        cost: 0,
+        cost: (sp && sp.cost) || 0,
         todayStock: b ? b.todayStock : null,
         leadTime: '',
         safetyFactor: '',
@@ -363,6 +387,35 @@ async function getSalesRankData(fromStr, toStr) {
 }
 
 // ── One product's sizes ───────────────────────────────
+// Sampling's key for a style: "BUNA-IH 106" and "BUNA-IH-106" are the same one.
+const sampleKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// A style's sale price and cost. See getSKUSalesData.
+async function stylePrices(style, members) {
+  let salePrice = 0, cost = 0;
+  try {
+    const key = sampleKey(style);
+    const styles = await db.rows('SELECT style_id, price_website, final_costing, costing_vendor, costing_us FROM sample_styles');
+    const hit = styles.find(x => sampleKey(x.style_id) === key);
+    if (hit) {
+      salePrice = num(hit.price_website);
+      cost = num(hit.final_costing) || num(hit.costing_vendor) || num(hit.costing_us);
+    }
+  } catch (_) { /* no Sampling table: prices stay blank */ }
+  if (!salePrice && members.length) {
+    try {
+      const m = members[0];
+      const p = await db.one(
+        `SELECT AVG(NULLIF(it.unit_price, 0)) avg_price FROM ims_order_items it
+          WHERE LOWER(it.status) <> 'cancelled' AND it.sku IN (${members.map(() => '?').join(',')})
+            AND it.order_date >= DATE_SUB(?, INTERVAL ${m.windowDays - 1} DAY) AND it.order_date < DATE_ADD(?, INTERVAL 1 DAY)`,
+        [...members.map(x => x.sku), m.measuredTo, m.measuredTo]);
+      salePrice = Math.round(num(p && p.avg_price));
+    } catch (_) { /* leave it blank */ }
+  }
+  return { salePrice, cost };
+}
+
 async function getSKUSalesData(masterSku, productName) {
   try {
     const skuGroup = require('./skuGroup');
@@ -372,14 +425,26 @@ async function getSKUSalesData(masterSku, productName) {
     if (!members.length) {
       return { success: true, sizes: [], days: windowDaysFor(await dataClock()), productName: productName || masterSku, dateColFound: false };
     }
+    // The prices: what the style sells for on the website and what it costs, from
+    // Sampling (its website price; its final costing, else the vendor's, else the
+    // internal one). A style with no Sampling entry falls back to the average the
+    // orders in the window were actually placed at, and shows no cost.
+    const { salePrice, cost } = await stylePrices(style, members);
+
+    // The size popup reads totalSales, imsStock, imsSku, salePrice and cost; it was
+    // sent sold, stock and sku only, so Total Sales read zero and the stock, price
+    // and cost came up blank. Both spellings go out. A SKU written without a size
+    // (BUNA-IH-106 itself, which orders arrive under) is its own row, "No size".
     const sizes = members.map(r => ({
-      sku: r.sku,
-      size: skuGroup.splitSize(r.sku).size || '-',
-      sold: r.netSold,
-      stock: r.todayStock,
+      sku: r.sku, imsSku: r.sku,
+      size: skuGroup.splitSize(r.sku).size || 'No size',
+      sold: r.netSold, totalSales: r.netSold,
+      stock: r.todayStock, imsStock: r.todayStock,
       maxLevel: r.maxLevel,
       toBeOrder: r.toBeOrder,
       pct: r.pct,
+      salePrice, cost,
+      leadTime: '', safetyFactor: '',
     })).sort((a, b) => b.sold - a.sold);
 
     return {
@@ -475,6 +540,34 @@ async function getTopProductsData(fromStr, toStr) {
   } catch (e) { return { success: false, error: e.message }; }
 }
 
+// ── Net sales: which product, and which size of it, sold most ──
+// The question the client asks of this screen: in the last N days (or between two dates), which products sold
+// the most pieces, minus what came back, and of each, which size. One line per style with the sizes inside.
+// Sold is what was ordered and not cancelled; Returned is what came back of those orders; Net is the difference.
+async function getNetSalesData() {
+  try {
+    const skuGroup = require('./skuGroup');
+    const clock = await dataClock();
+    const w = windowDaysFor(clock);
+    const base = await skuBase();
+    const sizeRank = (z) => { const i = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL', '4XL', '5XL', '6XL', 'FREE', 'ONESIZE'].indexOf(String(z || '').toUpperCase()); return i < 0 ? 999 : i; };
+    const by = new Map();
+    for (const r of base) {
+      if (!(r.soldQty > 0) && !(r.returnedQty > 0)) continue;
+      const style = skuGroup.styleKey(r.sku);
+      if (!by.has(style)) by.set(style, { style, productName: String(r.productName || '').replace(/\s*-\s*[A-Z0-9]{1,5}$/i, ''), sold: 0, returned: 0, net: 0, stock: 0, sizes: [] });
+      const g = by.get(style);
+      g.sold += r.soldQty; g.returned += r.returnedQty; g.net += r.netSold; g.stock += r.todayStock;
+      g.sizes.push({ sku: r.sku, size: skuGroup.splitSize(r.sku).size || 'No size', sold: r.soldQty, returned: r.returnedQty, net: r.netSold, stock: r.todayStock });
+    }
+    const products = [...by.values()].map(g => ({ ...g, sizes: g.sizes.sort((a, b) => b.net - a.net || sizeRank(a.size) - sizeRank(b.size)) }))
+      .sort((a, b) => b.net - a.net || b.sold - a.sold || a.style.localeCompare(b.style));
+    const from = new Date(Date.parse(clock.anchor + 'T00:00:00Z') - (w - 1) * 86400000).toISOString().slice(0, 10);
+    return { success: true, products, basis: { windowDays: w, from, to: clock.anchor }, totals: {
+      sold: products.reduce((t, p) => t + p.sold, 0), returned: products.reduce((t, p) => t + p.returned, 0), net: products.reduce((t, p) => t + p.net, 0) } };
+  } catch (e) { return { success: false, error: e.message }; }
+}
+
 module.exports = {
   skuBase,
   withChannel,
@@ -483,6 +576,7 @@ module.exports = {
   getSalesRankData,
   getSKUSalesData,
   getTopProductsData,
+  getNetSalesData,
   AVG_WINDOW_DAYS,
   COVER_DAYS,
 };

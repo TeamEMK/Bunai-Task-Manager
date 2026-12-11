@@ -31,6 +31,7 @@ api.use(require('./stock.routes'));
 api.use(require('./shipments.routes'));
 api.use(require('./vendors.routes'));
 api.use(require('./vendorPo.routes'));
+api.use(require('./ageing.routes'));
 api.use(require('./prodcheck.routes'));
 api.use(require('./hrsheet.routes'));
 api.use(require('./attendance.routes'));
