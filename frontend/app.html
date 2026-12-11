@@ -2364,6 +2364,8 @@
   </div>
 </div>
 
+<style>#grnModal.grn-challan .grn-bad{display:none}</style>
+<datalist id="grnSkuList"></datalist><datalist id="grnStyleList"></datalist>
 <div class="modal-overlay" id="grnModal">
   <div class="modal" style="width:1000px;max-width:96vw;max-height:92vh;overflow:auto">
     <h3 id="grnTitle">New GRN</h3>
@@ -2383,7 +2385,7 @@
     <div class="form-group"><label>Note</label><input type="text" id="grnNote" maxlength="500"/></div>
     <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:8px 0">
       <div class="form-group" style="margin:0;flex:1;min-width:240px"><label>Style or SKU - to fill in all its sizes</label>
-        <input type="text" id="grnStyleQ" placeholder="e.g. BUNA-IH-106" onkeydown="if(event.key==='Enter'){grnAddStyle();return false}"/></div>
+        <input type="text" id="grnStyleQ" list="grnStyleList" autocomplete="off" oninput="grnSuggest(this, true)" placeholder="e.g. BUNA-IH-106" onkeydown="if(event.key==='Enter'){grnAddStyle();return false}"/></div>
       <button class="btn btn-outline" onclick="grnAddStyle()">Add sizes</button>
       <button class="btn btn-outline" onclick="grnAddLine()">+ Add a SKU</button>
     </div>
@@ -2393,7 +2395,7 @@
     <div style="text-align:right;font-size:14px;margin-top:6px">Received <b id="grnTotRec">0</b><span class="grn-bad"> · Rejected+damaged <b id="grnTotBad">0</b> · <b>Accepted</b> <b id="grnTotIn" style="color:var(--brand-deep)">0</b></span></div>
     <div id="grnErr" style="display:none;color:#dc2626;font-size:13px;margin-top:8px"></div>
     <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('grnModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="grnSave(this)">Save GRN</button></div>
+      <button class="btn btn-primary" id="grnSaveBtn" onclick="grnSave(this)">Save GRN</button></div>
   </div>
 </div>
 

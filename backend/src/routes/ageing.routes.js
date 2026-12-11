@@ -75,13 +75,17 @@ async function buildFresh() {
   const items = new Map(), sales = new Map(), dailyBy = new Map(), batchBy = new Map(), returnsBy = new Map();
   let firstDay = today;
 
+  // Last sale and the last 30 days' sales, for every SKU in one pass. Bounded to the last year: the orders
+  // view is a union over half a million lines and looking each SKU up in all of it took twenty seconds
+  // (a single pass over the last year takes under one). A SKU that has not sold in a year shows no last sale.
+  for (const r of await db.rows(
+    `SELECT sku, DATE_FORMAT(MAX(order_date) + INTERVAL 330 MINUTE, '%Y-%m-%d') last_sale,
+            SUM(CASE WHEN order_date >= UTC_TIMESTAMP() - INTERVAL 30 DAY THEN order_qty ELSE 0 END) s30
+       FROM ims_order_items WHERE order_date >= UTC_TIMESTAMP() - INTERVAL 365 DAY AND LOWER(status) <> 'cancelled' AND sku <> '' GROUP BY sku`)) sales.set(r.sku, r);
+
   for (const part of chunks(skus, 800)) {
     const ph = part.map(() => '?').join(',');
     for (const r of await db.rows(`SELECT sku, name, category_name FROM uni_items WHERE sku IN (${ph})`, part)) items.set(r.sku, r);
-    for (const r of await db.rows(
-      `SELECT sku, DATE_FORMAT(MAX(order_date) + INTERVAL 330 MINUTE, '%Y-%m-%d') last_sale,
-              SUM(CASE WHEN order_date >= UTC_TIMESTAMP() - INTERVAL 30 DAY THEN order_qty ELSE 0 END) s30
-         FROM ims_order_items WHERE LOWER(status) <> 'cancelled' AND sku IN (${ph}) GROUP BY sku`, part)) sales.set(r.sku, r);
     for (const r of await db.rows(
       `SELECT sku, facility, DATE_FORMAT(day, '%Y-%m-%d') day, inventory FROM uni_inventory_daily
         WHERE sku IN (${ph}) ORDER BY sku, facility, day`, part)) {
@@ -429,9 +433,11 @@ async function grnFromBody(b, stage) {
     lines.push({ sku, rec, rej, dmg, inward: stage === 'challan' ? 0 : Math.round((rec - rej - dmg) * 1000) / 1000 });
   }
   if (!lines.length) throw httpError(400, 'Add at least one SKU with a received quantity.');
-  const known = new Set((await db.rows(`SELECT sku FROM uni_items WHERE sku IN (${lines.map(() => '?').join(',')})`, lines.map(l => l.sku))).map(r => r.sku));
-  const bad = lines.find(l => !known.has(l.sku));
+  // Typed in any case (buma-1387-xs): matched to the catalogue's own spelling.
+  const known = new Map((await db.rows(`SELECT sku FROM uni_items WHERE sku IN (${lines.map(() => '?').join(',')})`, lines.map(l => l.sku))).map(r => [String(r.sku).toUpperCase(), r.sku]));
+  const bad = lines.find(l => !known.has(String(l.sku).toUpperCase()));
   if (bad) throw httpError(400, 'No SKU "' + bad.sku + '" in the catalogue.');
+  lines.forEach(l => { l.sku = known.get(String(l.sku).toUpperCase()); });
   return { vendor_id: vendor ? vendor.id : null, vendor_name: vendor ? vendor.vendor_name : '', receive_date: b.receive_date, inward_date: inward, note: clip(b.note, 500), vendor_challan_no: clip(b.vendor_challan_no, 60), vendor_invoice_no: clip(b.vendor_invoice_no, 60), colour: clip(b.colour, 80), lines };
 }
 

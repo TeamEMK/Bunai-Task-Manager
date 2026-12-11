@@ -10426,7 +10426,10 @@ async function agDetailOpen(style) {
   document.getElementById('agdTitle').textContent = style;
   document.getElementById('agdBody').innerHTML = '<div class="empty">Loading…</div>';
   document.getElementById('agDetailModal').classList.add('open');
-  const d = await api('/api/ageing/style?style=' + encodeURIComponent(style));
+  let d;
+  try { d = await api('/api/ageing/style?style=' + encodeURIComponent(style)); }
+  catch (e) { d = { error: 'Could not load this just now (' + (e && e.message ? e.message : 'no answer') + '). Close it and try again.' }; }
+  if (_agdStyle !== style) return;
   if (d.error) { document.getElementById('agdBody').innerHTML = '<div class="empty">' + dtEscape(d.error) + '</div>'; return; }
   const num = (v) => Number(v || 0).toLocaleString('en-IN');
   const chip = (l, v, c) => '<div style="border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:120px"><div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-foreground)">' + l
@@ -10539,10 +10542,33 @@ async function grnDelete(id) {
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   grnListLoad(); loadAgeing();
 }
+// Suggestions while typing a SKU (or a style): from 3 letters, the catalogue's SKUs that start with it.
+const _grnNames = new Map();
+let _grnSuggestT = null;
+function grnSuggest(inp, forStyle) {
+  const q = inp.value.trim();
+  if (!forStyle) { const tr = inp.closest('tr'); const nm = _grnNames.get(q.toUpperCase()); if (tr && nm !== undefined) tr.querySelector('.grn-name').textContent = nm; }
+  clearTimeout(_grnSuggestT);
+  if (q.length < 3) return;
+  _grnSuggestT = setTimeout(async () => {
+    const rows = await api('/api/ageing/style-skus?q=' + encodeURIComponent(q));
+    if (!Array.isArray(rows)) return;
+    rows.forEach(r => _grnNames.set(String(r.sku).toUpperCase(), r.name || ''));
+    const dl = document.getElementById(forStyle ? 'grnStyleList' : 'grnSkuList');
+    const seen = new Set();
+    dl.innerHTML = rows.map(r => {
+      const v = forStyle && r.size ? r.sku.slice(0, r.sku.length - r.size.length - 1) : r.sku;
+      if (seen.has(v)) return '';
+      seen.add(v);
+      return '<option value="' + dtEscape(v) + '">' + dtEscape(r.name || '') + '</option>';
+    }).join('');
+    if (!forStyle) { const tr = inp.closest('tr'); const nm = _grnNames.get(inp.value.trim().toUpperCase()); if (tr && nm !== undefined) tr.querySelector('.grn-name').textContent = nm; }
+  }, 250);
+}
 function grnLineHtml(l) {
   const ro = _grnMode === 'qc' ? ' readonly style="text-align:right;background:var(--muted)"' : ' style="text-align:right"';
   return '<tr class="grn-line"><td class="grn-n" style="color:var(--faint);text-align:center;font-size:12.5px"></td>'
-    + '<td><input type="text" class="grn-sku" maxlength="120" value="' + dtEscape(l.sku || '') + '"' + (_grnMode === 'qc' ? ' readonly' : '') + '/></td>'
+    + '<td><input type="text" class="grn-sku" maxlength="120" list="grnSkuList" autocomplete="off" oninput="grnSuggest(this, false)" value="' + dtEscape(l.sku || '') + '"' + (_grnMode === 'qc' ? ' readonly' : '') + '/></td>'
     + '<td class="grn-name" style="font-size:12px;color:var(--muted-foreground)">' + dtEscape(l.name || '') + '</td>'
     + '<td><input type="text" class="grn-rec" inputmode="decimal" value="' + (l.received_qty || '') + '" oninput="grnRecalc()"' + ro + '/></td>'
     + '<td class="grn-bad"><input type="text" class="grn-rej" inputmode="decimal" value="' + (l.rejected_qty || '') + '" oninput="grnRecalc()" style="text-align:right"/></td>'
@@ -10591,7 +10617,9 @@ async function grnOpen(id, mode) {
     ? '<b>Goods received, pending QC.</b> Write what came in (pieces per SKU). A challan is made to give the vendor; the stock is not counted until the GRN.'
     : m === 'qc' ? '<b>Quality check done.</b> The received pieces are fixed; write how many were <b>rejected</b> and <b>damaged</b>. The rest is accepted. Saving makes the GRN. The ageing then starts on the day Unicommerce shows the stock (leave "Inward on" empty).'
     : '<b>Received</b> is the day the goods came in. The <b>inward date</b> comes from Unicommerce by itself - the first day the SKU\'s stock goes up on or after it - unless you set it. Ageing counts the accepted pieces.';
-  document.querySelectorAll('#grnModal .grn-bad').forEach(x => { x.style.display = m === 'challan' ? 'none' : ''; });
+  // A class on the modal, not a style on the cells: the rows are added after this runs, and cells set one by one missed them.
+  document.getElementById('grnModal').classList.toggle('grn-challan', m === 'challan');
+  document.getElementById('grnSaveBtn').textContent = m === 'challan' ? 'Save challan' : m === 'qc' ? 'Save GRN' : 'Save GRN';
   el('grnInwardWrap').style.display = m === 'challan' ? 'none' : '';
   el('grnQcWrap').style.display = m === 'qc' ? '' : 'none';
   el('grnEditId').value = g ? g.id : '';
