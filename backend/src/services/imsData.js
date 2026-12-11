@@ -416,6 +416,28 @@ async function stylePrices(style, members) {
   return { salePrice, cost };
 }
 
+// What the style's orders in the window were really worth, in rupees. A Shopify coupon sits on the order,
+// not on its lines, so the order's discount is shared out over its lines by their price (never more than
+// the order's own total), then taken off. Other channels' prices are already what was charged.
+async function styleSaleValue(members) {
+  if (!members.length) return 0;
+  const m = members[0];
+  try {
+    const r = await db.one(
+      `SELECT SUM(CASE WHEN it.source = 'shopify'
+                       THEN it.unit_price * it.order_qty - COALESCE(it.discount_amt, 0)
+                            - COALESCE(LEAST(o.discount_amount, g.gross) * (it.unit_price * it.order_qty) / NULLIF(g.gross, 0), 0)
+                       ELSE it.unit_price * it.order_qty END) v
+         FROM ims_order_items it
+         LEFT JOIN sfy_orders o ON it.source = 'shopify' AND o.order_no = it.order_id
+         LEFT JOIN (SELECT order_no, SUM(unit_price * order_qty) gross FROM sfy_order_items GROUP BY order_no) g ON g.order_no = o.order_no
+        WHERE LOWER(it.status) <> 'cancelled' AND it.sku IN (${members.map(() => '?').join(',')})
+          AND it.order_date >= DATE_SUB(?, INTERVAL ${m.windowDays - 1} DAY) AND it.order_date < DATE_ADD(?, INTERVAL 1 DAY)${chan('it')}`,
+      [...members.map(x => x.sku), m.measuredTo, m.measuredTo]);
+    return Math.round(num(r && r.v));
+  } catch (_) { return 0; }
+}
+
 async function getSKUSalesData(masterSku, productName) {
   try {
     const skuGroup = require('./skuGroup');
@@ -430,6 +452,7 @@ async function getSKUSalesData(masterSku, productName) {
     // internal one). A style with no Sampling entry falls back to the average the
     // orders in the window were actually placed at, and shows no cost.
     const { salePrice, cost } = await stylePrices(style, members);
+    const saleValue = await styleSaleValue(members);
 
     // The size popup reads totalSales, imsStock, imsSku, salePrice and cost; it was
     // sent sold, stock and sku only, so Total Sales read zero and the stock, price
@@ -443,7 +466,7 @@ async function getSKUSalesData(masterSku, productName) {
       maxLevel: r.maxLevel,
       toBeOrder: r.toBeOrder,
       pct: r.pct,
-      salePrice, cost,
+      salePrice, cost, saleValue,
       leadTime: '', safetyFactor: '',
     })).sort((a, b) => b.sold - a.sold);
 
@@ -555,15 +578,16 @@ async function getNetSalesData() {
     for (const r of base) {
       if (!(r.soldQty > 0) && !(r.returnedQty > 0)) continue;
       const style = skuGroup.styleKey(r.sku);
-      if (!by.has(style)) by.set(style, { style, productName: String(r.productName || '').replace(/\s*-\s*[A-Z0-9]{1,5}$/i, ''), sold: 0, returned: 0, net: 0, stock: 0, sizes: [] });
+      if (!by.has(style)) by.set(style, { style, productName: String(r.productName || '').replace(/\s*-\s*[A-Z0-9]{1,5}$/i, ''), sold: 0, returned: 0, net: 0, stock: 0, order: 0, sizes: [] });
       const g = by.get(style);
-      g.sold += r.soldQty; g.returned += r.returnedQty; g.net += r.netSold; g.stock += r.todayStock;
-      g.sizes.push({ sku: r.sku, size: skuGroup.splitSize(r.sku).size || 'No size', sold: r.soldQty, returned: r.returnedQty, net: r.netSold, stock: r.todayStock });
+      g.sold += r.soldQty; g.returned += r.returnedQty; g.net += r.netSold; g.stock += r.todayStock; g.order += r.toBeOrder;
+      g.sizes.push({ sku: r.sku, size: skuGroup.splitSize(r.sku).size || 'No size', sold: r.soldQty, returned: r.returnedQty, net: r.netSold, stock: r.todayStock, target: r.maxLevel, order: r.toBeOrder });
     }
     const products = [...by.values()].map(g => ({ ...g, sizes: g.sizes.sort((a, b) => b.net - a.net || sizeRank(a.size) - sizeRank(b.size)) }))
       .sort((a, b) => b.net - a.net || b.sold - a.sold || a.style.localeCompare(b.style));
     const from = new Date(Date.parse(clock.anchor + 'T00:00:00Z') - (w - 1) * 86400000).toISOString().slice(0, 10);
-    return { success: true, products, basis: { windowDays: w, from, to: clock.anchor }, totals: {
+    return { success: true, products, basis: { windowDays: w, from, to: clock.anchor, coverDays: COVER_DAYS }, totals: {
+      order: products.reduce((t, p) => t + p.order, 0),
       sold: products.reduce((t, p) => t + p.sold, 0), returned: products.reduce((t, p) => t + p.returned, 0), net: products.reduce((t, p) => t + p.net, 0) } };
   } catch (e) { return { success: false, error: e.message }; }
 }

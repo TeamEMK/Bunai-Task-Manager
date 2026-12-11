@@ -372,15 +372,19 @@
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
       <div id="netTitle" style="font-size:15px;font-weight:700">Net sales</div>
       <input type="text" class="search-box" id="netSearch" placeholder="Search style / product..." oninput="renderNet()">
+      <select id="netFilter" onchange="renderNet()" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff">
+        <option value="all">All products</option><option value="order">Need to order</option><option value="ok">Stock OK</option>
+      </select>
       <span style="font-size:12px;color:var(--muted)">Pick the days at the top (month to date, 7, 10, 30 days or custom dates). Click a product to see its sizes.</span>
     </div>
-    <div class="stats-row" id="netChips" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+    <div id="netHow" style="font-size:12.5px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:14px;line-height:1.6"></div>
+    <div class="stats-row" id="netChips" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
     <div id="netLoading" class="loading"><div class="spinner"></div><div class="loading-text">Working out the sales…</div></div>
     <div id="netError" class="error-box hidden"></div>
     <div class="table-wrapper hidden" id="netWrap">
       <div class="scroll-container">
         <table id="netTable">
-          <thead><tr><th style="width:44px">#</th><th>Product</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th></tr></thead>
+          <thead><tr><th style="width:44px">#</th><th>Product</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th><th>What to do</th></tr></thead>
           <tbody id="netBody"></tbody>
         </table>
       </div>
@@ -941,7 +945,8 @@
     const b = result.basis || {};
     document.getElementById('netTitle').textContent = 'Net sales · ' + imsWinLabel() + (b.from ? ' (' + b.from + ' to ' + b.to + ')' : '');
     const chip = (label, val, cls) => '<div class="stat-card ' + cls + '" style="cursor:default"><div class="stat-label">' + label + '</div><div class="stat-value">' + fmt(val) + '</div></div>';
-    document.getElementById('netChips').innerHTML = chip('Pieces sold', result.totals.sold, 's-blue') + chip('Returned', result.totals.returned, 's-yellow') + chip('Net sold', result.totals.net, 's-green');
+    document.getElementById('netChips').innerHTML = chip('Pieces sold', result.totals.sold, 's-blue') + chip('Returned', result.totals.returned, 's-yellow') + chip('Net sold', result.totals.net, 's-green') + chip('To order (pcs)', result.totals.order, 's-red');
+    document.getElementById('netHow').innerHTML = '<b>How "What to do" is worked out, size by size:</b> Net sold (sold − returned) ÷ ' + b.windowDays + ' days = sold per day. × ' + (b.coverDays || 30) + ' days of cover = the stock we want to hold. Wanted − Stock now = <b>pieces to order</b>. A product\'s number is its sizes added up (a size with extra stock does not cancel another size\'s shortage).';
     document.getElementById('netWrap').classList.remove('hidden');
     renderNet();
   }
@@ -949,21 +954,23 @@
   function renderNet() {
     if (!netData) return;
     const q = (document.getElementById('netSearch').value || '').trim().toLowerCase();
-    const rows = netData.products.filter(p => !q || (p.style + ' ' + p.productName).toLowerCase().includes(q));
+    const fl = document.getElementById('netFilter').value;
+    const todo = (n, o, st) => o > 0 ? '<span style="background:' + (st <= 0 ? '#fee2e2' : '#ffedd5') + ';color:' + (st <= 0 ? '#b91c1c' : '#c2410c') + ';padding:3px 9px;border-radius:7px;font-weight:700;font-size:12px;white-space:nowrap">' + (st <= 0 ? '🔴 Out of stock · order ' : '🟠 Order ') + fmt(o) + '</span>' : '<span style="background:#dcfce7;color:#15803d;padding:3px 9px;border-radius:7px;font-weight:700;font-size:12px">🟢 Stock OK</span>';
+    const rows = netData.products.filter(p => (!q || (p.style + ' ' + p.productName).toLowerCase().includes(q)) && (fl === 'all' || (fl === 'order' ? p.order > 0 : p.order <= 0)));
     document.getElementById('netBody').innerHTML = rows.length ? rows.map((p, i) => {
       const open = _netOpen.has(p.style);
       const head = '<tr onclick="netToggle(\'' + escHtml(p.style).replace(/'/g, '') + '\')" style="cursor:pointer" title="Click for the sizes">'
         + '<td style="color:var(--muted)">' + (i + 1) + '</td>'
         + '<td><span style="font-family:var(--font);font-weight:800;font-size:13px">' + (open ? '▾ ' : '▸ ') + escHtml(p.style) + '</span> <span style="color:var(--muted)">' + escHtml(p.productName) + '</span></td>'
         + '<td style="text-align:right">' + fmt(p.sold) + '</td><td style="text-align:right;color:' + (p.returned ? 'var(--red)' : 'var(--muted)') + '">' + (p.returned ? fmt(p.returned) : '—') + '</td>'
-        + '<td style="text-align:right;font-weight:800;font-size:15px">' + fmt(p.net) + '</td><td style="text-align:right">' + fmt(p.stock) + '</td></tr>';
-      const kids = open ? '<tr><td></td><td colspan="5" style="padding:4px 0 12px"><table style="width:100%"><thead><tr><th>Size</th><th>SKU</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th></tr></thead><tbody>'
+        + '<td style="text-align:right;font-weight:800;font-size:15px">' + fmt(p.net) + '</td><td style="text-align:right">' + fmt(p.stock) + '</td><td>' + todo(p.net, p.order, p.stock) + '</td></tr>';
+      const kids = open ? '<tr><td></td><td colspan="6" style="padding:4px 0 12px"><table style="width:100%"><thead><tr><th>Size</th><th>SKU</th><th style="text-align:right">Sold</th><th style="text-align:right">Returned</th><th style="text-align:right">Net sold</th><th style="text-align:right">Stock now</th><th style="text-align:right">Want to hold</th><th>What to do</th></tr></thead><tbody>'
         + p.sizes.map(z => '<tr><td><span class="size-badge">' + escHtml(String(z.size)) + '</span></td><td style="font-size:11.5px;color:var(--muted)">' + escHtml(z.sku) + '</td>'
           + '<td style="text-align:right">' + fmt(z.sold) + '</td><td style="text-align:right">' + (z.returned ? fmt(z.returned) : '—') + '</td>'
-          + '<td style="text-align:right;font-weight:800">' + fmt(z.net) + '</td><td style="text-align:right">' + fmt(z.stock) + '</td></tr>').join('')
+          + '<td style="text-align:right;font-weight:800">' + fmt(z.net) + '</td><td style="text-align:right">' + fmt(z.stock) + '</td><td style="text-align:right;color:var(--muted)">' + fmt(z.target) + '</td><td>' + todo(z.net, z.order, z.stock) + '</td></tr>').join('')
         + '</tbody></table></td></tr>' : '';
       return head + kids;
-    }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">No sales in this period.</td></tr>';
+    }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px">Nothing to show for this period.</td></tr>';
   }
   function netToggle(style) { if (_netOpen.has(style)) _netOpen.delete(style); else _netOpen.add(style); renderNet(); }
 
@@ -2635,10 +2642,12 @@
     const totalSales=sizes.reduce((a,s)=>a+s.totalSales,0);
     const totalStock=sizes.reduce((a,s)=>a+(typeof s.imsStock==='number'?s.imsStock:0),0);
     const cost=sizes.find(s=>s.cost)?.cost||0;
+    const saleValue=sizes.find(s=>s.saleValue)?.saleValue||0;
     let html=`<div class="modal-summary">
       <div class="summary-chip"><div class="summary-chip-label">Total Sales (${imsWinLabel()})</div><div class="summary-chip-value">${fmt(totalSales)}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Sizes Found</div><div class="summary-chip-value">${sizes.length}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Total IMS Stock</div><div class="summary-chip-value">${fmt(totalStock)}</div></div>
+      <div class="summary-chip"><div class="summary-chip-label">Sale value (after discounts)</div><div class="summary-chip-value">${saleValue?fmtRs(saleValue):'—'}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Cost per unit</div><div class="summary-chip-value">${cost?fmtRs(cost):'—'}</div></div>
       <div class="summary-chip"><div class="summary-chip-label">Total cost of units sold (${fmt(totalSales)} × ${cost?fmtRs(cost):'—'})</div><div class="summary-chip-value">${cost?fmtRs(Math.round(cost*totalSales)):'—'}</div></div>
     </div>`;
