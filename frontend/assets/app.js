@@ -1192,7 +1192,12 @@ function loadIMS() {
   }
   if (note) note.style.display = 'none';
   frame.style.display = 'block';
-  frame.src = IMS_WEBAPP_URL;
+  // The page's own "token" cookie can be blocked (strict privacy settings,
+  // some extensions) even while this Bearer token still works for every
+  // other call, so it rides along on the iframe's URL too - the one request
+  // here that cannot carry an Authorization header.
+  const authToken = localStorage.getItem('authToken');
+  frame.src = IMS_WEBAPP_URL + (authToken ? (IMS_WEBAPP_URL.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(authToken) : '');
   _imsLoaded = true;
 }
 

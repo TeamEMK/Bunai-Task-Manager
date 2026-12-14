@@ -36,7 +36,14 @@ apiRouter.post('/ims/:fn', requireAuth, requirePage('ims'), async (req, res) => 
   }
 });
 
-const SHIM = `<script>(function(){function runner(ok,fail){return new Proxy({},{get:function(_,prop){if(prop==='withSuccessHandler')return function(fn){return runner(fn,fail);};if(prop==='withFailureHandler')return function(fn){return runner(ok,fn);};if(prop==='withUserObject')return function(){return runner(ok,fail);};return function(){var args=Array.prototype.slice.call(arguments);fetch('/api/ims/'+prop,{method:'POST',headers:{'Content-Type':'application/json','X-IMS-Channel':(window.__imsChannel||''),'X-IMS-Window':(window.__imsWindow||''),'X-IMS-From':(window.__imsFrom||''),'X-IMS-To':(window.__imsTo||'')},credentials:'include',body:JSON.stringify(args)}).then(function(r){return r.json();}).then(function(d){if(d&&d.__imsError){if(fail)fail({message:d.__imsError});}else{if(ok)ok(d);}}).catch(function(err){if(fail)fail({message:(err&&err.message)||'Network error'});});};}});}window.google=window.google||{};window.google.script=window.google.script||{};window.google.script.run=runner(null,null);window.google.script.host=window.google.script.host||{close:function(){},setHeight:function(){},setWidth:function(){},origin:''};})();</script>`;
+// Same-origin iframe, so it shares the parent's localStorage even when the
+// "token" cookie the page itself relies on is blocked (seen in the wild with
+// strict cookie settings/extensions, while the rest of the app keeps working
+// because it authenticates with this same Bearer token instead of the cookie).
+// So every call also sends it as Authorization, and the one request that
+// cannot carry a header at all - the page's own navigation - gets it from the
+// "t" query string the parent appends to the iframe src.
+const SHIM = `<script>(function(){function authHeader(){try{var t=localStorage.getItem('authToken');return t?('Bearer '+t):'';}catch(e){return '';}}function runner(ok,fail){return new Proxy({},{get:function(_,prop){if(prop==='withSuccessHandler')return function(fn){return runner(fn,fail);};if(prop==='withFailureHandler')return function(fn){return runner(ok,fn);};if(prop==='withUserObject')return function(){return runner(ok,fail);};return function(){var args=Array.prototype.slice.call(arguments);fetch('/api/ims/'+prop,{method:'POST',headers:{'Content-Type':'application/json','Authorization':authHeader(),'X-IMS-Channel':(window.__imsChannel||''),'X-IMS-Window':(window.__imsWindow||''),'X-IMS-From':(window.__imsFrom||''),'X-IMS-To':(window.__imsTo||'')},credentials:'include',body:JSON.stringify(args)}).then(function(r){return r.json();}).then(function(d){if(d&&d.__imsError){if(fail)fail({message:d.__imsError});}else{if(ok)ok(d);}}).catch(function(err){if(fail)fail({message:(err&&err.message)||'Network error'});});};}});}window.google=window.google||{};window.google.script=window.google.script||{};window.google.script.run=runner(null,null);window.google.script.host=window.google.script.host||{close:function(){},setHeight:function(){},setWidth:function(){},origin:''};})();</script>`;
 
 const NOT_INSTALLED_HTML =
   '<div style="font-family:system-ui,sans-serif;padding:48px;max-width:640px;margin:0 auto;color:#0f172a;">'
@@ -62,7 +69,15 @@ function buildPage() {
   return html;
 }
 
-pageRouter.get('/ims', requireAuth, requirePage('ims'), (req, res) => {
+// This is a plain navigation (the parent sets the iframe's src), so it cannot
+// carry an Authorization header - only the cookie, or this query string the
+// parent fills in from the same Bearer token it already uses everywhere else.
+const fromQueryToken = (req, res, next) => {
+  if (!req.cookies?.token && req.query.t) req.headers.authorization = 'Bearer ' + req.query.t;
+  next();
+};
+
+pageRouter.get('/ims', fromQueryToken, requireAuth, requirePage('ims'), (req, res) => {
   const html = buildPage();
   res.set('Content-Type', 'text/html; charset=utf-8');
   res.send(html || NOT_INSTALLED_HTML);
