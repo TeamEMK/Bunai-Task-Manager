@@ -10492,7 +10492,7 @@ async function grnListLoad() {
     const colour = { accepted: '#15803d', rejected: '#b91c1c', damaged: '#b45309' }[_grnTab];
     head.innerHTML = '<tr><th>GRN</th><th>Vendor</th><th>Received</th><th>QC done</th><th>SKU</th><th>Product</th><th>Size</th><th style="text-align:right">' + _grnTab[0].toUpperCase() + _grnTab.slice(1) + ' qty</th><th>Inward (live)</th></tr>';
     document.getElementById('grnTotal').textContent = d.rows.length + ' entries · ' + n(d.total) + ' pieces ' + _grnTab;
-    body.innerHTML = d.rows.length ? d.rows.map(r => '<tr><td><b>' + dtEscape(r.grn_no) + '</b>' + (r.challan_no ? '<div style="font-size:10.5px;color:var(--faint)">' + dtEscape(r.challan_no) + '</div>' : '') + '</td><td>' + dtEscape(r.vendor_name || '—') + '</td><td>' + r.receive_date + '</td><td>' + (r.qc_date || '—') + '</td>'
+    body.innerHTML = d.rows.length ? d.rows.map(r => '<tr><td><b>' + dtEscape(r.grn_no) + '</b>' + (r.challan_no ? '<div style="font-size:10.5px;color:var(--faint)">' + dtEscape(r.challan_no) + '</div>' : '') + '</td><td>' + dtEscape(r.vendor_company || r.vendor_name || '—') + '</td><td>' + r.receive_date + '</td><td>' + (r.qc_date || '—') + '</td>'
       + '<td style="font-family:var(--font-mono);font-size:12px">' + dtEscape(r.sku) + '</td><td>' + dtEscape(r.product || '—') + '</td><td>' + dtEscape(r.size || '—') + '</td>'
       + '<td style="text-align:right;font-weight:700;color:' + colour + '">' + n(r.qty) + '</td><td>' + (r.inward_date || '—') + '</td></tr>').join('')
       : '<tr><td colspan="9" class="empty">No ' + _grnTab + ' entries.</td></tr>';
@@ -10504,19 +10504,19 @@ async function grnListLoad() {
   document.getElementById('grnAvg').textContent = d.avg_days != null ? 'Receive → inward: ' + d.avg_days + ' days on average (' + d.counted + ' GRN' + (d.counted === 1 ? '' : 's') + ' with both dates).' : '';
   const admin = ME && ME.role === 'admin', pending = _grnTab === 'pending';
   const rows = d.rows.filter(g => (pending ? g.qc_status === 'Pending QC' : g.qc_status !== 'Pending QC')
-    && (!q || [g.grn_no, g.challan_no, g.vendor_name, g.skus, g.note].join(' ').toLowerCase().includes(q.toLowerCase())));
+    && (!q || [g.grn_no, g.challan_no, g.vendor_name, g.vendor_company, g.skus, g.note].join(' ').toLowerCase().includes(q.toLowerCase())));
   document.getElementById('grnTotal').textContent = rows.length + (pending ? ' challan' : ' GRN') + (rows.length === 1 ? '' : 's');
   head.innerHTML = pending
     ? '<tr><th>Challan</th><th>Vendor</th><th>Received on</th><th style="text-align:right">Pieces received</th><th>SKUs</th><th>Action</th></tr>'
     : '<tr><th>GRN</th><th>Vendor</th><th>Received</th><th>Inward (live)</th><th style="text-align:right">Days</th><th style="text-align:right">Received qty</th><th style="text-align:right">Rejected</th><th style="text-align:right">Damaged</th><th style="text-align:right">Accepted</th><th>Action</th></tr>';
   body.innerHTML = rows.length ? rows.map(g => pending
-    ? '<tr><td><b>' + dtEscape(g.challan_no) + '</b></td><td>' + dtEscape(g.vendor_name || '—') + '</td><td>' + g.receive_date + '</td><td style="text-align:right;font-weight:700">' + n(g.received) + '</td>'
+    ? '<tr><td><b>' + dtEscape(g.challan_no) + '</b></td><td>' + dtEscape(g.vendor_company || g.vendor_name || '—') + '</td><td>' + g.receive_date + '</td><td style="text-align:right;font-weight:700">' + n(g.received) + '</td>'
       + '<td style="font-size:12px;color:var(--muted-foreground);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + dtEscape(g.skus || '') + '">' + g.line_count + ' SKU' + (g.line_count === 1 ? '' : 's') + '</td>'
       + '<td style="white-space:nowrap"><button class="btn btn-sm btn-primary" onclick="grnOpen(' + g.id + ',\'qc\')">Do QC → GRN</button> '
       + '<button class="btn btn-sm btn-outline" onclick="grnChallan(' + g.id + ', this)">Challan PDF</button> <button class="btn btn-sm btn-outline" onclick="grnOpen(' + g.id + ',\'challan\')">Edit</button>'
       + (admin ? ' <button class="btn btn-sm btn-outline" onclick="grnDelete(' + g.id + ')">Delete</button>' : '') + '</td></tr>'
     : '<tr><td><b>' + dtEscape(g.grn_no) + '</b>' + (g.challan_no ? '<div style="font-size:10.5px;color:var(--faint)">' + dtEscape(g.challan_no) + '</div>' : '') + '<div style="font-size:11px;color:var(--muted-foreground)">' + g.line_count + ' SKU' + (g.line_count === 1 ? '' : 's') + '</div></td>'
-      + '<td>' + dtEscape(g.vendor_name || '—') + '</td><td>' + g.receive_date + '</td>'
+      + '<td>' + dtEscape(g.vendor_company || g.vendor_name || '—') + '</td><td>' + g.receive_date + '</td>'
       + '<td>' + (g.inward_date
         ? g.inward_date + '<div style="font-size:10.5px;color:' + (g.inward_source === 'Unicommerce' ? '#15803d' : 'var(--faint)') + '">' + (g.inward_source === 'Unicommerce' ? 'from Unicommerce' : 'set by hand') + '</div>'
         : '<span style="color:#b45309;font-weight:600">' + (g.live_lines > 0 ? g.live_lines + ' of ' + g.inward_lines + ' SKUs live' : 'Waiting for stock in Unicommerce') + '</span>') + '</td>'

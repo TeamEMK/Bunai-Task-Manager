@@ -25,6 +25,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Challans & GRN list: Vendor column shows the company name, not the person's
+- Type: fix
+- What: The "Vendor" column in the Challans & GRN list (all its tabs: Pending QC, GRNs, Accepted, Rejected, Damaged) was showing `grns.vendor_name` — the vendor's own personal name, denormalized onto the GRN row at save time. Now it shows the vendor's company name instead (`vendor_book.company`, joined live by `vendor_id`, so it reflects the vendor's current company even if that changes after the GRN was saved), falling back to the person's name only if that vendor has no company on file. The search box in that modal now also matches on company name.
+- Why: User asked for the company name here instead of the person's name.
+- Files: `backend/src/routes/ageing.routes.js` (`/ageing/grns` and `/ageing/grn-lines`: added `LEFT JOIN vendor_book v ON v.id = g.vendor_id`, selecting `v.company AS vendor_company`), `frontend/assets/app.js` (`grnListLoad()`: all four Vendor-column cells and the search filter)
+- DB/API impact: none to the schema — no new column, just an extra joined field (`vendor_company`) on two existing GET endpoints. A GRN with no vendor picked, or whose vendor has no company filled in, still shows the person's name (or "—"), same as before.
+- Risks: low. Purely a display/search change; the underlying `vendor_name`/`vendor_id` data and everything else in these endpoints is untouched.
+- How to test: Verified locally — created a vendor ("Abhisek Agarwal", company "AA Textiles Pvt Ltd"), created a test challan against them, and confirmed via Playwright that the Pending QC tab's Vendor column shows "AA Textiles Pvt Ltd". Deleted the test challan and vendor afterward.
+- Status: done
+
 ### 2026-12-15 — Receive goods (challan/GRN): a brand-new SKU can be received before it exists in Unicommerce
 - Type: feature
 - What: Receiving (challan) and GRN used to hard-refuse any SKU not already in the Unicommerce catalogue (`uni_items`, synced from Unicommerce) with "No SKU ... in the catalogue." The client's real process is the other way round: goods are received and QC'd *here* first, and only then listed in Unicommerce. So an unrecognized SKU is no longer a hard block - the save now comes back asking to confirm ("SKU ... is not in the Unicommerce catalogue yet. Save anyway as new product(s)?"); accepting resends the save with those SKUs explicitly confirmed, and it goes through, kept exactly as typed (there is no catalogue spelling yet to correct it to). This still catches a genuine typo of an *existing* SKU, since only genuinely-unmatched SKUs trigger the prompt, and nothing is saved until the prompt is answered either way. Works the same for both the challan stage and the QC→GRN stage, and for mixed challans (some known SKUs, some new) — only the new ones need confirming.

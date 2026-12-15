@@ -464,7 +464,7 @@ async function writeGrnLines(id, lines) {
 router.get('/ageing/grns', requireAuth, PAGE, asyncRoute(async (req, res) => {
   await autoInwardPending().catch(() => {});
   const rows = await db.rows(
-    `SELECT g.id, g.grn_no, g.challan_no, g.qc_status, DATE_FORMAT(g.qc_date, '%Y-%m-%d') qc_date, g.vendor_name, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(g.inward_date, '%Y-%m-%d') inward_date,
+    `SELECT g.id, g.grn_no, g.challan_no, g.qc_status, DATE_FORMAT(g.qc_date, '%Y-%m-%d') qc_date, g.vendor_name, v.company vendor_company, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(g.inward_date, '%Y-%m-%d') inward_date,
             DATEDIFF(g.inward_date, g.receive_date) days, g.note, g.created_by_name,
             (SELECT COUNT(*) FROM grn_lines l WHERE l.grn_id = g.id) line_count,
             (SELECT COALESCE(SUM(received_qty),0) FROM grn_lines l WHERE l.grn_id = g.id) received,
@@ -474,7 +474,7 @@ router.get('/ageing/grns', requireAuth, PAGE, asyncRoute(async (req, res) => {
             (SELECT COUNT(*) FROM stock_batches b WHERE b.grn_id = g.id) live_lines,
             (SELECT COUNT(*) FROM grn_lines l WHERE l.grn_id = g.id AND l.inward_qty > 0) inward_lines,
             (SELECT GROUP_CONCAT(DISTINCT l.sku ORDER BY l.sku SEPARATOR ', ') FROM grn_lines l WHERE l.grn_id = g.id) skus
-       FROM grns g ORDER BY g.receive_date DESC, g.id DESC LIMIT 500`);
+       FROM grns g LEFT JOIN vendor_book v ON v.id = g.vendor_id ORDER BY g.receive_date DESC, g.id DESC LIMIT 500`);
   const avg = await db.one('SELECT COUNT(*) n, AVG(DATEDIFF(inward_date, receive_date)) d FROM grns WHERE inward_date IS NOT NULL');
   res.json({ rows: rows.map(r => ({ ...r, received: num(r.received), rejected: num(r.rejected), damaged: num(r.damaged), inward: num(r.inward) })),
     avg_days: avg.d == null ? null : Math.round(Number(avg.d) * 10) / 10, counted: Number(avg.n) || 0 });
@@ -597,11 +597,11 @@ router.get('/ageing/grn-lines', requireAuth, PAGE, asyncRoute(async (req, res) =
   const q = clip(req.query.q, 80);
   const args = [];
   let where = `g.qc_status = 'Done' AND ${kind} > 0`;
-  if (q) { where += ' AND (l.sku LIKE ? OR i.name LIKE ? OR g.grn_no LIKE ? OR g.vendor_name LIKE ?)'; for (let k = 0; k < 4; k++) args.push('%' + q + '%'); }
+  if (q) { where += ' AND (l.sku LIKE ? OR i.name LIKE ? OR g.grn_no LIKE ? OR g.vendor_name LIKE ? OR v.company LIKE ?)'; for (let k = 0; k < 5; k++) args.push('%' + q + '%'); }
   const rows = await db.rows(
-    `SELECT g.id grn_id, g.grn_no, g.challan_no, g.vendor_name, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(g.qc_date, '%Y-%m-%d') qc_date,
+    `SELECT g.id grn_id, g.grn_no, g.challan_no, g.vendor_name, v.company vendor_company, DATE_FORMAT(g.receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(g.qc_date, '%Y-%m-%d') qc_date,
             DATE_FORMAT(g.inward_date, '%Y-%m-%d') inward_date, l.sku, COALESCE(i.name, '') product, ${kind} qty, g.note
-       FROM grn_lines l JOIN grns g ON g.id = l.grn_id LEFT JOIN uni_items i ON i.sku = l.sku
+       FROM grn_lines l JOIN grns g ON g.id = l.grn_id LEFT JOIN uni_items i ON i.sku = l.sku LEFT JOIN vendor_book v ON v.id = g.vendor_id
       WHERE ${where} ORDER BY g.receive_date DESC, g.id DESC, l.sku LIMIT 500`, args);
   rows.forEach(r => { r.size = skuGroup.splitSize(r.sku).size || ''; r.qty = num(r.qty); });
   res.json({ rows, total: rows.reduce((t, r) => t + r.qty, 0) });
