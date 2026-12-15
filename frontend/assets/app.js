@@ -13740,7 +13740,7 @@ async function loadSamples() {
   try {
     d = await api('/api/samples?q=' + encodeURIComponent(q) + '&status=' + encodeURIComponent(status));
   } catch (e) {
-    body.innerHTML = '<tr><td colspan="16" class="empty">Could not load styles — '
+    body.innerHTML = '<tr><td colspan="17" class="empty">Could not load styles — '
       + dtEscape(e.message || 'error') + '</td></tr>';
     return;
   }
@@ -13771,6 +13771,7 @@ const SAMPLE_COLS = [
   ['style_id', 'Style ID', 'text'], ['vendor_name', 'Vendor name', 'text'], ['vendor_company', 'Vendor company', 'text'], ['kurta_fabric', 'Kurta', 'text'], ['pant_fabric', 'Pant', 'text'],
   ['dupatta_fabric', 'Dupatta', 'text'], ['has_lining', 'Lining', 'list'], ['status', 'Status', 'list'],
   ['costing_us', 'Internal', 'money', 1], ['costing_vendor', 'Vendor', 'money', 1], ['final_costing', 'Final', 'money', 1],
+  ['repeat_status', 'Repeat', 'list'],
   ['price_website', 'Website', 'money', 1], ['price_myntra', 'Myntra', 'money', 1], ['price_wholesale', 'Wholesale', 'money', 1],
   ['updated_by_name', 'Last edited', 'text'],
 ];
@@ -13860,7 +13861,7 @@ function sampleRender() {
   if (!_sampleRows.length) {
     const q = (document.getElementById('sampleSearch').value || '').trim();
     const status = document.getElementById('sampleFilter').value;
-    body.innerHTML = '<tr><td colspan="16" class="empty">'
+    body.innerHTML = '<tr><td colspan="17" class="empty">'
       + (q || status || n ? 'No styles match that.' : 'No sample styles yet — add the first one.')
       + '</td></tr>';
     return;
@@ -13875,6 +13876,9 @@ function sampleRender() {
     const lining = r.has_lining === 'Yes'
       ? 'Yes' + (r.lining_fabric ? ' · ' + dtEscape(r.lining_fabric) : '')
       : dtEscape(r.has_lining || '—');
+    const repeat = r.repeat_status === 'Other'
+      ? (r.repeat_note ? dtEscape(r.repeat_note) : 'Other')
+      : dtEscape(r.repeat_status || '—');
     const badge = '<span class="status-badge" style="' + (SAMPLE_STATUS_STYLE[r.status] || '') + '">' + dtEscape(r.status || '—') + '</span>';
     const num = v => '<td style="text-align:right">' + sampleMoney(v) + '</td>';
     // The whole row opens the style; the photo link and buttons do their own thing.
@@ -13897,6 +13901,7 @@ function sampleRender() {
       + '<td>' + lining + '</td>'
       + '<td>' + badge + '</td>'
       + num(r.costing_us) + num(r.costing_vendor) + num(r.final_costing)
+      + '<td>' + repeat + '</td>'
       + num(r.price_website) + num(r.price_myntra) + num(r.price_wholesale)
       + '<td style="white-space:nowrap;font-size:12.5px" onclick="event.stopPropagation()">'
       + '<a href="#" onclick="sampleHistory(' + r.id + ');return false" title="See who changed what" style="color:var(--brand-deep)">'
@@ -14404,6 +14409,13 @@ function sampleLiningChanged() {
   if (!yes) f.value = '';
 }
 
+function sampleRepeatChanged() {
+  const other = document.getElementById('sampleRepeat').value === 'Other';
+  const f = document.getElementById('sampleRepeatNote');
+  f.disabled = !other;
+  if (!other) f.value = '';
+}
+
 function sampleOpen(id) {
   const r = id ? _sampleRows.find(x => x.id === id) : null;
   document.getElementById('sampleModalTitle').textContent = r ? 'Edit Sample Style' : 'Add Sample Style';
@@ -14424,6 +14436,8 @@ function sampleOpen(id) {
   set('sampleCostUs', r ? r.costing_us : '');
   set('sampleCostVendor', r ? r.costing_vendor : '');
   set('sampleCostFinal', r ? r.final_costing : '');
+  set('sampleRepeat', r ? r.repeat_status : '');
+  set('sampleRepeatNote', r ? r.repeat_note : '');
   set('samplePriceWeb', r ? r.price_website : '');
   set('samplePriceMyntra', r ? r.price_myntra : '');
   set('samplePriceWholesale', r ? r.price_wholesale : '');
@@ -14436,6 +14450,7 @@ function sampleOpen(id) {
     ? 'From the Vendor Name list of ' + r.vendor_name + ' - save to keep it on the style.'
     : _sampleVendors.length ? '' : 'Add vendors on the Vendor Name page to pick one here.';
   sampleLiningChanged();
+  sampleRepeatChanged();
   const meta = document.getElementById('sampleMeta');
   meta.innerHTML = r
     ? 'Last edited ' + dtEscape(r.updated || '') + (r.updated_by_name ? ' by <b>' + dtEscape(r.updated_by_name) + '</b>' : '')
@@ -14589,6 +14604,7 @@ async function saveSample(btn) {
     status: val('sampleStatus'),
     costing_us: val('sampleCostUs'), costing_vendor: val('sampleCostVendor'),
     final_costing: val('sampleCostFinal'),
+    repeat_status: val('sampleRepeat'), repeat_note: val('sampleRepeatNote'),
     price_website: val('samplePriceWeb'), price_myntra: val('samplePriceMyntra'),
     price_wholesale: val('samplePriceWholesale'),
     vendor_id: val('sampleVendor'),

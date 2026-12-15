@@ -1409,6 +1409,10 @@ const COLUMNS = [
   ['sample_styles', 'vendor_id', `INT NULL AFTER price_wholesale`],
   // Who saved the style last, for the Last edited column; the history is in sample_style_log.
   ['sample_styles', 'updated_by_name', `VARCHAR(120) NOT NULL DEFAULT '' AFTER created_by`],
+  // Is this style a repeat of an earlier one - Yes, No, or Other with its own
+  // short note. Shown right after Final costing. App only, as above.
+  ['sample_styles', 'repeat_status', `VARCHAR(10) NOT NULL DEFAULT '' AFTER final_costing`],
+  ['sample_styles', 'repeat_note', `VARCHAR(255) NOT NULL DEFAULT '' AFTER repeat_status`],
   // Vendor PO in the client's chosen layout (10 Dec 2026): a vendor GSTIN, validity dates,
   // merchandiser, GST on the PO, and per line barcode, HSN, colour, size, design no.,
   // qty per set, MRP, rate and amount. Old POs keep these empty and still print.

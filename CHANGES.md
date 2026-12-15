@@ -9,7 +9,7 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Never write secrets, keys, passwords or customer data in this file.
 - No emojis, no AI/tool mentions, no Co-authored-by lines in code, comments or commits.
 - Never push to git without explicit approval first (ask before every push, even to the BTM branch; `main` only on an explicit "merge" instruction).
-- Test locally against `bunai_local` (MySQL copy), not the production DB, unless a fix is deliberately targeted at prod.
+- Test locally against `bunai_local` (MySQL copy), not the production DB, unless a fix is deliberately targeted at prod. But `.env` points Google Sheets/Drive integrations (Sample Style MIS, B2B import, etc.) at the *real* production sheets regardless — a local API test that creates/updates a sheet-backed row writes to the live sheet. Delete/clean up any such test row immediately (the app's own DELETE route also clears the sheet row).
 
 ## Change Log
 
@@ -24,6 +24,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - How to test:
 - Status: done | in progress | blocked
 -->
+
+### 2026-12-15 — Sample Style MIS: new "Repeat" column, right of Final
+- Type: feature
+- What: Added a "Repeat" column to the Sample Style MIS table, positioned right after "Final" (costing) and before "Website" (pricing), as asked. It's a dropdown — Yes / No / Other — matching the existing "Lining?" field's pattern: picking "Other" enables a free-text "Repeat note" box (e.g. which earlier style this repeats, or any other context); picking Yes/No clears and disables it. New DB columns `sample_styles.repeat_status` and `sample_styles.repeat_note` (both app-only, like the existing `price_wholesale`/`vendor_id` columns — NOT part of the client's own 16-column Google Sheet layout, so the sheet export is untouched). The table's edit history log picks it up automatically (it already logs every `COLS` entry).
+- Why: User asked directly to add it; confirmed via a quick question that it should be a Yes/No dropdown with an "Other" option for free text, not a fixed Yes/No or a plain text/number field.
+- Files: `backend/src/db/schema.js` (new widened columns), `backend/src/routes/samples.routes.js` (`body()`, `COLS`, `LABELS`), `frontend/app.html` (new group header cell, new form fields in the Add/Edit modal), `frontend/assets/app.js` (`SAMPLE_COLS`, `sampleRender()` row + colspan, `sampleRepeatChanged()`, `sampleOpen()`, `saveSample()`)
+- DB/API impact: two new nullable-by-default `VARCHAR` columns on `sample_styles`, additive only (migration log confirmed "2 columns ... applied" with nothing else touched). `/api/samples` POST/PUT/GET now read/write/return `repeat_status` and `repeat_note`; existing rows just come back with both blank.
+- Risks: low — purely additive columns and one more table column; the money-column colspan literals (`"16"` → `"17"`) had to be bumped in three spots, all now consistent with the new column count.
+- How to test: Verified locally end-to-end — created a test sample style via the API with `repeat_status: 'Other'`, confirmed it round-tripped correctly (including the real client Google Sheet it syncs to — then deleted it immediately via the app's own DELETE route, which also clears that sheet row, so nothing test-only was left in the live sheet). Also checked the UI with Playwright: the table header now reads `... Final ▾ Repeat ▾ Website ▾ ...` with the group-header blank cell correctly between "Costing (₹)" and "Pricing (₹)"; the Add/Edit modal's "Repeat?" dropdown has Yes/No/Other, and the "Repeat note" field is disabled except under "Other".
+- Status: done
 
 ### 2026-12-14 — IMS page (inside the app) showed "Not authenticated" while everything else worked
 - Type: fix
@@ -80,7 +90,7 @@ Backend is Node/Express under `backend/`, entry at `backend/src/app.js` (older t
 | Content calendar / brand calendar | `backend/src/routes/contentCalendar.routes.js`, `backend/scripts/import-content-calendar.js`, `import-brand-calendar.js` | |
 | Influencers | `backend/src/routes/influencers.routes.js`, `backend/scripts/migrate-influencer-sheet*.js` | |
 | Compliance / approvals | `backend/src/routes/compliance.routes.js`, `approvals.routes.js` | |
-| Samples / sample internal sync | `backend/src/routes/samples.routes.js`, `backend/scripts/sync-sample-internal.js` | |
+| Samples / Sample Style MIS | `backend/src/routes/samples.routes.js`, `backend/scripts/sync-sample-internal.js`, table UI in `frontend/app.html` (`#page-samples`) + `frontend/assets/app.js` (`SAMPLE_COLS`, `sampleRender`, `sampleOpen`, `saveSample`) | Syncs to the client's real Google Sheet (`SAMPLES_SHEET_ID`) even when testing against `bunai_local` — see Known Issues |
 | B2B / clients / vendors | `backend/src/routes/b2b.routes.js`, `clients.routes.js`, `vendors.routes.js`, `backend/src/services/b2bPartyBulk.js` | |
 | Catalog | `backend/src/routes/catalog.routes.js` | |
 | Transfers | `backend/src/routes/transfers.routes.js` | |

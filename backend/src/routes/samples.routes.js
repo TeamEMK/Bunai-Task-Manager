@@ -53,6 +53,7 @@ function body(req) {
   const b = req.body || {};
   const status = statusOf(b.status) || 'Production Pending';
   const lining = ['Yes', 'No'].includes(txt(b.has_lining, 3)) ? txt(b.has_lining, 3) : '';
+  const repeat = ['Yes', 'No', 'Other'].includes(txt(b.repeat_status, 10)) ? txt(b.repeat_status, 10) : '';
   return {
     style_id: txt(b.style_id, 120),
     image_url: txt(b.image_url, 1000),
@@ -69,6 +70,10 @@ function body(req) {
     costing_us: money(b.costing_us),
     costing_vendor: money(b.costing_vendor),
     final_costing: money(b.final_costing),
+    repeat_status: repeat,
+    // A note left under "Yes" or "No" is a leftover from changing the answer,
+    // same reasoning as the lining fabric above.
+    repeat_note: repeat === 'Other' ? txt(b.repeat_note, 255) : '',
     price_website: money(b.price_website),
     price_myntra: money(b.price_myntra),
     price_wholesale: money(b.price_wholesale),
@@ -78,7 +83,8 @@ function body(req) {
 
 const COLS = ['style_id', 'image_url', 'notes', 'kurta_fabric', 'pant_fabric',
   'dupatta_fabric', 'fabric_remarks', 'has_lining', 'lining_fabric', 'status',
-  'costing_us', 'costing_vendor', 'final_costing', 'price_website', 'price_myntra', 'price_wholesale', 'vendor_id'];
+  'costing_us', 'costing_vendor', 'final_costing', 'repeat_status', 'repeat_note',
+  'price_website', 'price_myntra', 'price_wholesale', 'vendor_id'];
 
 // ── Edit history ──────────────────────────────────────
 // Each save writes down who made it and the fields it changed, as the page
@@ -89,6 +95,7 @@ const LABELS = {
   pant_fabric: 'Pant fabric', dupatta_fabric: 'Dupatta fabric', fabric_remarks: 'Fabric remarks',
   has_lining: 'Lining', lining_fabric: 'Lining fabric', status: 'Status',
   costing_us: 'Internal costing', costing_vendor: 'Vendor costing', final_costing: 'Final costing',
+  repeat_status: 'Repeat', repeat_note: 'Repeat note',
   price_website: 'Website price', price_myntra: 'Myntra price', price_wholesale: 'Wholesale price',
   vendor_id: 'Vendor',
 };
