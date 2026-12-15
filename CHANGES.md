@@ -25,6 +25,21 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Every native browser popup replaced with the app's own styled dialog
+- Type: feature
+- What: Replaced all ~44 uses of the browser's native `confirm()`, `alert()` and `prompt()` (the ugly "mis.bunai.in says" box) across the app with the app's own styled equivalents:
+  - `uiConfirm(message, { okLabel, danger })` — a yes/no question (used for every Delete/Remove and a handful of non-destructive confirms like "Send the offer letter?"), returns a Promise resolving `true`/`false`. The OK button is red ("btn-danger") by default, matching what a native `confirm()` for a delete implied; pass `{ danger: false }` for a non-destructive confirm (e.g. upload, send), and `{ okLabel: '...' }` to rename the button (e.g. "Send", "Save anyway").
+  - `uiPrompt(message, defaultValue)` — one line of text with OK/Cancel, returns a Promise resolving the typed text, or `null` on Cancel (never `''` for "answered blank", same contract `prompt()` had).
+  - `uiAlert(message)` — a one-way notice, same shape as `uiConfirm` but OK-only.
+  All three share one reusable modal (`#uiConfirmModal` in `frontend/app.html`) - only one can be open at a time, matching how the native dialogs were always used (one blocking question before the next step). × and Esc behave exactly like Cancel (resolve `false`/`null`), through the same single exit path (`dismissModal()`) every other dialog in the app already uses.
+  The separate IMS screen (`frontend/ims-app/index.html`, its own standalone page in an iframe, sharing none of the main app's JS) only ever used `alert()` for one-way "nothing to export" notices - those became a small self-dismissing toast there instead, in that page's own style, rather than a full modal.
+- Why: User asked for this directly, after seeing the Sample Style MIS delete confirmation as a native "mis.bunai.in says" browser popup; confirmed the request was for the whole app, not just that one screen.
+- Files: `frontend/app.html` (`#uiConfirmModal`), `frontend/assets/app.js` (`uiConfirm`/`uiPrompt`/`uiAlert`, `dismissModal()` extended, and every former `confirm()`/`alert()`/`prompt()` call site), `frontend/assets/pms.js` (one `prompt()` call), `frontend/ims-app/index.html` (its own small toast helper, `uiAlert()`, and its 14 `alert()` call sites)
+- DB/API impact: none - purely client-side UI.
+- Risks: low-medium given the number of call sites, but mechanical and uniform: every affected function was already `async`, so each change was `confirm(` → `await uiConfirm(` (or the `alert`/`prompt` equivalent) with no other logic touched. The one real risk - a native dialog's synchronous, page-blocking nature masked a few assumptions - was tested directly (see below) rather than assumed away.
+- How to test: Verified against the local server with Playwright. Confirmed: no native dialog ever fires for any of `uiConfirm`/`uiPrompt` (a `page.on('dialog', ...)` listener never triggers); Cancel, ×, and Esc all resolve `uiConfirm` to `false` and `uiPrompt` to `null`; the danger/non-danger button style switches correctly; a prompt's default value pre-fills and a typed value comes back correctly. Then reproduced the exact scenario reported - deleted a real (throwaway) Sample Style through the actual UI button - and confirmed the app's own styled box opens with the right message ("Delete TEST-UI-CONFIRM-1? This cannot be undone."), no native popup appears, and the delete completes normally.
+- Status: done
+
 ### 2026-12-15 — Vendor Product Cost: Profit and Overhead boxes swap places too
 - Type: fix
 - What: When the Vendor Product Cost feature was built, only the calculation order and the running-subtotal label were swapped (profit worked out first, then overhead) - the on-screen boxes themselves stayed in the same Overhead-then-Profit position as Bunai. User pointed out they'd asked for the boxes themselves to swap too, so for Vendor the Profit box now appears first, then "Total before overhead", then the Overhead box - Bunai is unchanged (Overhead, then "Total before profit", then Profit). The math was already correct from the earlier change; this only moves which box sits where.

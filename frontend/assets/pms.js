@@ -317,7 +317,7 @@ async function pmsReassign(stepId, userId, orderId) {
 }
 async function pmsSetStatus(id, status) {
   const label = { hold: 'put this order on hold', active: 'resume this order', cancelled: 'cancel this order' }[status];
-  const reason = prompt(`Why ${label}? (optional)`);
+  const reason = await uiPrompt(`Why ${label}? (optional)`);
   if (reason === null) return;
   const r = await api(`/api/pms/orders/${id}/status`, 'POST', { status, reason });
   if (r.error) return showToast(r.error, 'error');

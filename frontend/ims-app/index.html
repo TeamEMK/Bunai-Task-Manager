@@ -889,7 +889,7 @@
   function imsPickCustom() {
     const from = document.getElementById('imsFrom').value, to = document.getElementById('imsTo').value;
     if (!from || !to) return;
-    if (from > to) { alert('The first date is after the last date.'); return; }
+    if (from > to) { uiAlert('The first date is after the last date.'); return; }
     window.__imsFrom = from; window.__imsTo = to; window.__imsWindow = 'custom';
     try { localStorage.setItem('imsFrom', from); localStorage.setItem('imsTo', to); localStorage.setItem('imsWindow', 'custom'); } catch (_) {}
     imsApplyLabels();
@@ -919,6 +919,29 @@
   function fmtRs(n){ return n ? '₹'+Number(n).toLocaleString('en-IN') : '—'; }
   function escHtml(str) {
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  // In place of the browser's native alert() - a small toast, bottom-right,
+  // that dismisses itself. Every call here is a one-way notice ("nothing to
+  // export", "data not loaded yet") with nothing waiting on it being read.
+  function uiAlert(msg) {
+    let host = document.getElementById('imsToastHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'imsToastHost';
+      host.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;flex-direction:column;gap:8px;align-items:flex-end';
+      document.body.appendChild(host);
+    }
+    const t = document.createElement('div');
+    t.style.cssText = 'background:var(--yellow-bg);color:var(--yellow);border:1px solid var(--yellow);border-radius:10px;'
+      + 'padding:10px 16px;font-family:var(--font);font-size:13px;font-weight:600;box-shadow:var(--shadow-lg);max-width:360px;'
+      + 'opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s';
+    t.textContent = msg;
+    host.appendChild(t);
+    requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translateY(0)'; });
+    setTimeout(() => {
+      t.style.opacity = '0'; t.style.transform = 'translateY(6px)';
+      setTimeout(() => t.remove(), 220);
+    }, 3200);
   }
 
   window.onload = function() {
@@ -1942,9 +1965,9 @@
     return '\uFEFF' + rows.join('\r\n');
   }
   function exportDashboardCSV() {
-    if (!dashData) { alert('⚠ Data not loaded yet. Press Apply / Refresh first.'); return; }
+    if (!dashData) { uiAlert('⚠ Data not loaded yet. Press Apply / Refresh first.'); return; }
     const csv = buildDashboardCSV();
-    if (!csv) { alert('⚠ No SKUs to export with the current filter.'); return; }
+    if (!csv) { uiAlert('⚠ No SKUs to export with the current filter.'); return; }
     downloadCSV(csv, `IMS_Dashboard_${tsStr()}.csv`);
   }
 
@@ -1978,9 +2001,9 @@
     return '\uFEFF' + rows.join('\r\n');
   }
   function exportOrderCSV() {
-    if (!orderData) { alert('⚠ Data not loaded yet. Press Refresh first.'); return; }
+    if (!orderData) { uiAlert('⚠ Data not loaded yet. Press Refresh first.'); return; }
     const csv = buildOrderCSV();
-    if (!csv) { alert('⚠ No SKUs to export with the current filter.'); return; }
+    if (!csv) { uiAlert('⚠ No SKUs to export with the current filter.'); return; }
     downloadCSV(csv, `IMS_ToBeOrder_${tsStr()}.csv`);
   }
 
@@ -2027,9 +2050,9 @@
     return '\uFEFF' + rows.join('\r\n');
   }
   function exportRankCSV() {
-    if (!rankData) { alert('⚠ Data not loaded yet. Press Refresh first.'); return; }
+    if (!rankData) { uiAlert('⚠ Data not loaded yet. Press Refresh first.'); return; }
     const csv = buildRankCSV();
-    if (!csv) { alert('⚠ No SKUs to export with the current filter.'); return; }
+    if (!csv) { uiAlert('⚠ No SKUs to export with the current filter.'); return; }
     downloadCSV(csv, `IMS_SalesRank_${tsStr()}.csv`);
   }
 
@@ -2072,9 +2095,9 @@
     return '\uFEFF' + rows.join('\r\n');
   }
   function exportTopProductsCSV() {
-    if (!topData) { alert('⚠ Data not loaded yet. Press Refresh first.'); return; }
+    if (!topData) { uiAlert('⚠ Data not loaded yet. Press Refresh first.'); return; }
     const csv = buildTopProductsCSV();
-    if (!csv) { alert('⚠ No products to export with the current filter.'); return; }
+    if (!csv) { uiAlert('⚠ No products to export with the current filter.'); return; }
     downloadCSV(csv, `IMS_TopProducts_${tsStr()}.csv`);
   }
 
@@ -2218,7 +2241,7 @@
       add('5_TopProduct_ToBeOrder.csv',  buildTopReorderCSV());
       add('6_TopProduct_SKU_ToBeOrder.csv', buildTopSkuTbsCSV());
 
-      if (!files.length) { alert('⚠ No data available to export yet. Open the tabs or press Refresh, then try again.'); return; }
+      if (!files.length) { uiAlert('⚠ No data available to export yet. Open the tabs or press Refresh, then try again.'); return; }
       const zipBytes = _zipStore(files);
       downloadBlob(new Blob([zipBytes], { type: 'application/zip' }), `Bunai_IMS_AllData_${tsStr()}.zip`);
     } finally {
@@ -2227,7 +2250,7 @@
   }
 
   function exportTopReorderCSV() {
-    if (!topData) { alert('⚠ Data not loaded yet. Press Refresh first.'); return; }
+    if (!topData) { uiAlert('⚠ Data not loaded yet. Press Refresh first.'); return; }
 
     const buffer = Math.max(0, parseInt(document.getElementById('treBuffer').value) || 0);
     const search = document.getElementById('treSearch').value.toLowerCase();
@@ -2257,7 +2280,7 @@
       ? allItems.filter(i => i.sku.toLowerCase().includes(search) || i.productName.toLowerCase().includes(search))
       : allItems;
 
-    if (filtered.length === 0) { alert('⚠ No SKU found to export!'); return; }
+    if (filtered.length === 0) { uiAlert('⚠ No SKU found to export!'); return; }
 
     filtered.sort((a,b) => b.qtyToOrder - a.qtyToOrder);
 
@@ -2481,7 +2504,7 @@
   }
 
   function exportTopSkuTbsCSV() {
-    if (!topData) { alert('⚠ Data not loaded yet. Press Refresh first.'); return; }
+    if (!topData) { uiAlert('⚠ Data not loaded yet. Press Refresh first.'); return; }
 
     const threshold = Math.max(1, parseInt(document.getElementById('tbsThreshold').value) || 1);
     const search = document.getElementById('tbsSearch').value.toLowerCase();
@@ -2530,7 +2553,7 @@
         )
       : productGroups;
 
-    if (filteredGroups.length === 0) { alert('⚠ No product found to export!'); return; }
+    if (filteredGroups.length === 0) { uiAlert('⚠ No product found to export!'); return; }
 
     filteredGroups.sort((a,b) => b.totalTBO - a.totalTBO);
 

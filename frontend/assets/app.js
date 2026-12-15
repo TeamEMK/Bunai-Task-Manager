@@ -282,7 +282,7 @@ function handleProfileImage(event) {
 
 // Remove profile image
 async function removeProfileImage() {
-  if (!confirm('Remove profile photo?')) return;
+  if (!await uiConfirm('Remove profile photo?')) return;
   await api('/api/profile/image','POST',{image: null});
   ME.profile_image = null;
   const initials = ME.name.split(' ').map(w=>w[0]).join('').substring(0,2).toUpperCase();
@@ -1984,7 +1984,7 @@ async function deleteTask(id, type) {
   const msg = t && t.chain_id
     ? `This is step ${t.chain_step} of "${t.chain_title}". Deleting it deletes the whole step-by-step task - all ${t.chain_total} steps. Continue?`
     : 'Delete this task?';
-  if (!confirm(msg)) return;
+  if (!await uiConfirm(msg)) return;
   const r = await api(`/api/tasks/${id}?type=${type||tasksType}`,'DELETE');
   if (r && r.error) return showToast('⚠️ ' + r.error, 'error');
   if (r && r.chain) showToast(`✅ Whole task deleted (${r.deleted} step${r.deleted === 1 ? '' : 's'})`);
@@ -2144,7 +2144,7 @@ async function addComment() {
 }
 
 async function deleteComment(id) {
-  if (!confirm('Delete this comment?')) return;
+  if (!await uiConfirm('Delete this comment?')) return;
   await api(`/api/comments/${id}`,'DELETE');
   const taskId = document.getElementById('commentTaskId').value;
   const taskType = document.getElementById('commentTaskType').value;
@@ -2152,7 +2152,7 @@ async function deleteComment(id) {
 }
 
 async function bulkDelete(userId) {
-  if (!confirm(`Delete all ${tasksType} tasks for this user?`)) return;
+  if (!await uiConfirm(`Delete all ${tasksType} tasks for this user?`)) return;
   await api(`/api/tasks/user/${userId}?type=${tasksType}`,'DELETE');
   loadAllTasks();
 }
@@ -2349,7 +2349,7 @@ async function openChainView(id) {
 }
 
 async function chainDelete() {
-  if (!_chainViewId || !confirm('Delete this task and all its steps? This cannot be undone.')) return;
+  if (!_chainViewId || !await uiConfirm('Delete this task and all its steps? This cannot be undone.')) return;
   const r = await api('/api/task-chains/' + _chainViewId, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   closeModal('chainViewModal');
@@ -2734,7 +2734,7 @@ async function addHoliday() {
 }
 
 async function deleteHoliday(id) {
-  if (!confirm('Remove this holiday?')) return;
+  if (!await uiConfirm('Remove this holiday?')) return;
   const r = await api('/api/holidays/'+id, 'DELETE');
   if (r.error) { showToast(r.error, 'error'); return; }
   await refreshHolidays();
@@ -3098,7 +3098,7 @@ function openAddUser() {
 
 function openEditUser(id) {
   const u = _usersMap[id];
-  if (!u) { alert('User data not found. Please refresh the page.'); return; }
+  if (!u) { uiAlert('User data not found. Please refresh the page.'); return; }
   document.getElementById('userModalTitle').textContent='Edit User';
   document.getElementById('editUserId').value=u.id;
   document.getElementById('uName').value=u.name||'';
@@ -3281,7 +3281,7 @@ async function loadApprovals() {
 }
 
 async function handleApproval(id, action) {
-  const note = action === 'rejected' ? prompt('Reason for rejection (optional):') : '';
+  const note = action === 'rejected' ? await uiPrompt('Reason for rejection (optional):') : '';
   const r = await api(`/api/approvals/${id}`,'PUT',{action, note: note||''});
   if (r && r.error) { showToast('⚠️ ' + r.error); }
   else { showToast(action === 'approved' ? '✅ Approved!' : '❌ Rejected!'); }
@@ -3290,9 +3290,9 @@ async function handleApproval(id, action) {
 }
 
 async function deleteUser(id) {
-  if (!confirm('Delete this user?')) return;
+  if (!await uiConfirm('Delete this user?')) return;
   const r=await api(`/api/users/${id}`,'DELETE');
-  if (r.error) return alert(r.error);
+  if (r.error) return uiAlert(r.error);
   loadUsers();
 }
 
@@ -3429,7 +3429,7 @@ async function openAddHr() {
 
 async function openEditHr(id) {
   const d = await api('/api/hr/employee?id=' + encodeURIComponent(id));
-  if (d.error || d.notFound || !d.employee) { alert('Could not load this employee.'); return; }
+  if (d.error || d.notFound || !d.employee) { uiAlert('Could not load this employee.'); return; }
   document.getElementById('hrModalTitle').textContent = 'Edit Employee';
   document.getElementById('hrId').value = id;
   _hrFillForm(d.employee);
@@ -3451,9 +3451,9 @@ async function saveHr() {
 
 async function deleteHr(id) {
   const e = _hrMap[id];
-  if (!confirm(`Delete employee record${e ? ' for ' + e.full_name : ''}? This cannot be undone.`)) return;
+  if (!await uiConfirm(`Delete employee record${e ? ' for ' + e.full_name : ''}? This cannot be undone.`)) return;
   const r = await api('/api/hr/employees/' + id, 'DELETE');
-  if (r.error) return alert(r.error);
+  if (r.error) return uiAlert(r.error);
   closeModal('hrDetailModal');
   loadHr();
 }
@@ -3960,7 +3960,7 @@ async function invSave() {
 
 async function invDelete(id) {
   const i = invItems.find(x => String(x.id) === String(id));
-  if (!confirm(`Remove ${i ? i.name : 'this item'} from the register?\n\nThe record is kept, not erased.`)) return;
+  if (!await uiConfirm(`Remove ${i ? i.name : 'this item'} from the register?\n\nThe record is kept, not erased.`)) return;
   const r = await api('/api/inventory/' + id, 'DELETE');
   if (r.error) { showToast(r.error, 'error'); return; }
   showToast('Removed.');
@@ -5435,6 +5435,66 @@ function dismissModal(ov) {
   // The offer letter's live preview holds a PDF in memory behind a blob URL.
   // Released here, so ×, Esc and Cancel all let go of it.
   if (ov.id === 'hrmOfferModal') hrmOfferRelease();
+  // uiConfirm/uiPrompt are a Promise waiting on this dialog: × and Esc close
+  // it exactly like Cancel, through this one exit path, so they must settle
+  // that Promise too (as "cancelled"), or the caller would hang forever.
+  if (ov.id === 'uiConfirmModal' && _uiModalResolve) { const r = _uiModalResolve; _uiModalResolve = null; r(false); }
+}
+
+// ══════════════════════════════════════════════════════
+// uiConfirm / uiPrompt / uiAlert — the app's own styled dialogs, in place of
+// the browser's native confirm()/prompt()/alert() everywhere in the app.
+// One shared modal (#uiConfirmModal) is reused for every call; only one can
+// be open at a time, which matches how confirm()/prompt() were always used
+// (one blocking question before the next step).
+// ══════════════════════════════════════════════════════
+let _uiModalResolve = null;
+function _uiModalOpen(msg, opts) {
+  opts = opts || {};
+  return new Promise((resolve) => {
+    _uiModalResolve = resolve;
+    document.getElementById('uiConfirmMsg').textContent = msg;
+    const wrap = document.getElementById('uiPromptWrap');
+    const input = document.getElementById('uiPromptInput');
+    wrap.style.display = opts.isPrompt ? 'block' : 'none';
+    input.value = opts.defaultValue || '';
+    const ok = document.getElementById('uiConfirmOkBtn');
+    ok.textContent = opts.okLabel || 'OK';
+    ok.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
+    document.getElementById('uiConfirmCancelBtn').style.display = opts.okOnly ? 'none' : '';
+    document.getElementById('uiConfirmModal').classList.add('open');
+    if (opts.isPrompt) setTimeout(() => { input.focus(); input.select(); }, 50);
+  });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const modal = document.getElementById('uiConfirmModal');
+  if (!modal) return;
+  document.getElementById('uiConfirmOkBtn').addEventListener('click', () => {
+    const r = _uiModalResolve; _uiModalResolve = null;
+    if (r) r(true);
+    dismissModal(modal);
+  });
+  document.getElementById('uiConfirmCancelBtn').addEventListener('click', () => dismissModal(modal));
+  document.getElementById('uiPromptInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('uiConfirmOkBtn').click();
+  });
+});
+// A yes/no question. Resolves true for OK, false for Cancel, Esc or ×.
+function uiConfirm(msg, opts) {
+  opts = typeof opts === 'string' ? { okLabel: opts } : (opts || {});
+  return _uiModalOpen(msg, { okLabel: opts.okLabel || 'Delete', danger: opts.danger !== false }).then(ok => !!ok);
+}
+// One line of text, with an optional starting value. Resolves the typed
+// text for OK, or null for Cancel, Esc or × (never '' for "answered blank").
+function uiPrompt(msg, defaultValue) {
+  return _uiModalOpen(msg, { isPrompt: true, defaultValue, okLabel: 'OK', danger: false })
+    .then(ok => ok ? document.getElementById('uiPromptInput').value : null);
+}
+// A one-way notice the user must act on (nothing to confirm) - the styled
+// dialog's OK-only shape, not the toast, because the caller needs to know
+// the user has actually seen and dismissed it before moving on.
+function uiAlert(msg, opts) {
+  return _uiModalOpen(msg, { okLabel: (opts && opts.okLabel) || 'OK', okOnly: true, danger: false }).then(() => {});
 }
 
 // Modals close only via Cancel/Close/Esc — not by clicking outside, so a stray
@@ -6221,7 +6281,7 @@ function showFMSStepData(steps, idx) {
 }
 
 async function deleteFMSSheet(id) {
-  if (!confirm('Delete this FMS? This cannot be undone!')) return;
+  if (!await uiConfirm('Delete this FMS? This cannot be undone!')) return;
   await api(`/api/fms/${id}`,'DELETE');
   fmsActiveId = null;
   document.getElementById('fmsDetailView').style.display='none';
@@ -8325,7 +8385,7 @@ async function _doBulkDelete(tasks) {
     document.getElementById('bulkDeleteErr').style.display = 'block';
     return;
   }
-  if (!confirm(`Are you sure you want to permanently delete ${tasks.length} task(s)?`)) return;
+  if (!await uiConfirm(`Are you sure you want to permanently delete ${tasks.length} task(s)?`)) return;
 
   let deleted = 0;
   for (const t of tasks) {
@@ -8468,8 +8528,8 @@ function updateBdChkCount() {
 async function _runChecklistGroupDelete(groups) {
   const sel = document.getElementById('bdYearUser');
   const userId = sel.value;
-  if (!userId) { alert('Please select an employee first!'); return; }
-  if (!groups.length) { alert('Kam se kam ek checklist select karein!'); return; }
+  if (!userId) { uiAlert('Please select an employee first!'); return; }
+  if (!groups.length) { uiAlert('Kam se kam ek checklist select karein!'); return; }
 
   const userName = sel.options[sel.selectedIndex].text;
   const scope = document.getElementById('bdChkScope').value;
@@ -8479,7 +8539,7 @@ async function _runChecklistGroupDelete(groups) {
     + (groups.length > 8 ? `\n • …aur ${groups.length - 8} aur` : '');
   const totalTasks = groups.reduce((s, g) => s + (parseInt(scope === 'future' ? g.upcoming : g.total) || 0), 0);
 
-  const ok = confirm(
+  const ok = await uiConfirm(
     `⚠️ CONFIRM DELETE\n\nEmployee: ${userName}\nScope: ${scopeTxt}\n\n${groups.length} checklists will be deleted:\n${names}\n\n≈ ${totalTasks} task rows will be permanently deleted!\n\nProceed?`
   );
   if (!ok) return;
@@ -8489,7 +8549,7 @@ async function _runChecklistGroupDelete(groups) {
     scope,
     groups: groups.map(g => ({ description: g.description, frequency: g.frequency || '' }))
   });
-  if (result.error) { alert('Error: ' + result.error); return; }
+  if (result.error) { uiAlert('Error: ' + result.error); return; }
 
   showToast(`🗑 ${result.deleted} checklist task(s) deleted — ${userName}`);
   _bdChkSel.clear();
@@ -8502,7 +8562,7 @@ async function deleteSelectedChecklists() {
 }
 
 async function deleteAllChecklists() {
-  if (!_bdChkGroups.length) { alert('No checklists found!'); return; }
+  if (!_bdChkGroups.length) { uiAlert('No checklists found!'); return; }
   await _runChecklistGroupDelete(_bdChkGroups.slice());
 }
 
@@ -8675,7 +8735,7 @@ async function loadTransferApprovals() {
 }
 
 async function handleTransfer(id, action) {
-  const note = action === 'rejected' ? prompt('Reason (optional):') : '';
+  const note = action === 'rejected' ? await uiPrompt('Reason (optional):') : '';
   await api(`/api/transfers/${id}`,'PUT',{ action, note: note||'' });
   showToast(action === 'approved' ? '✅ Transfer approved!' : '❌ Transfer rejected!');
   loadTransferApprovals();
@@ -8724,7 +8784,7 @@ async function cmAdd(){
 }
 
 async function cmDelete(id, name){
-  if (!confirm(`Remove client "${name}"?`)) return;
+  if (!await uiConfirm(`Remove client "${name}"?`)) return;
   try {
     await api('/api/clients/' + id, 'DELETE');
     showToast('🗑 Project removed');
@@ -8763,7 +8823,7 @@ async function cmBulkUpload() {
     names = names.filter(n => n);
     if (!names.length) { showToast('No valid project names found in CSV', 'error'); return; }
 
-    if (!confirm(`Upload ${names.length} client${names.length===1?'':'s'} from CSV?`)) return;
+    if (!await uiConfirm(`Upload ${names.length} client${names.length===1?'':'s'} from CSV?`, { danger: false })) return;
 
     const r = await api('/api/clients/bulk', 'POST', { names });
     if (r.error) { showToast(r.error, 'error'); return; }
@@ -9108,7 +9168,7 @@ async function hrmBulkSend(btn, check) {
 }
 
 async function deleteHrmCandidate(id){
-  if (!confirm('Delete this candidate? Their sent-mail history stays.')) return;
+  if (!await uiConfirm('Delete this candidate? Their sent-mail history stays.')) return;
   const r = await api('/api/hrm/candidates/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   showToast('🗑 Candidate deleted');
@@ -9551,7 +9611,7 @@ async function sendHrmOffer(btn){
   if (!b.joiningDate || !b.validTill || !b.signatoryName) {
     return hrmOfferError('The letter needs a joining date, a valid-till date and the signatory’s name.');
   }
-  if (!confirm('Send the offer letter to the candidate? This also moves them to Offer Sent.')) return;
+  if (!await uiConfirm('Send the offer letter to the candidate? This also moves them to Offer Sent.', { okLabel: 'Send', danger: false })) return;
   const done = hrmBusy(btn, 'Sending…');
   try {
     const r = await api('/api/hrm/candidates/' + HRM_OFFER.id + '/offer/send', 'POST', b);
@@ -9795,7 +9855,7 @@ async function saveInfluencer(btn){
 }
 
 async function deleteInfluencer(id){
-  if (!confirm('Remove this influencer from the list? Their line in the sheet is left where it is.')) return;
+  if (!await uiConfirm('Remove this influencer from the list? Their line in the sheet is left where it is.')) return;
   const r = await api('/api/influencers/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   showToast('✅ Removed');
@@ -10564,7 +10624,7 @@ let _grnSeq = 0;
 const grnPdf = (id, btn) => downloadPdf('/api/ageing/grns/' + id + '/grn.pdf', btn, 'GRN.pdf', 'Could not make the GRN');
 const grnChallan = (id, btn) => downloadPdf('/api/ageing/grns/' + id + '/challan.pdf', btn, 'Challan.pdf', 'Could not make the challan');
 async function grnMarkInward(id) {
-  const d = prompt('Date the goods went live on the website (YYYY-MM-DD):', new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10));
+  const d = await uiPrompt('Date the goods went live on the website (YYYY-MM-DD):', new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10));
   if (!d) return;
   const r = await api('/api/ageing/grns/' + id + '/inward', 'POST', { inward_date: d.trim() });
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
@@ -10572,7 +10632,7 @@ async function grnMarkInward(id) {
   grnListLoad(); loadAgeing();
 }
 async function grnDelete(id) {
-  if (!confirm('Delete this and the stock batches it made?')) return;
+  if (!await uiConfirm('Delete this and the stock batches it made?')) return;
   const r = await api('/api/ageing/grns/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   grnListLoad(); loadAgeing();
@@ -10697,10 +10757,11 @@ async function grnSave(btn) {
     // and QC'd here before they are ever listed there, so this asks rather
     // than refusing outright - it still catches a typo of an existing SKU.
     if (r.error && Array.isArray(r.unknownSkus) && r.unknownSkus.length) {
-      const ok = confirm((r.unknownSkus.length === 1
+      const ok = await uiConfirm((r.unknownSkus.length === 1
         ? 'SKU "' + r.unknownSkus[0] + '" is not in the Unicommerce catalogue yet.'
         : r.unknownSkus.length + ' SKUs are not in the Unicommerce catalogue yet:\n' + r.unknownSkus.join(', '))
-        + '\n\nSave anyway as new product(s)? Make sure these are correct, not typos of an existing SKU.');
+        + '\n\nSave anyway as new product(s)? Make sure these are correct, not typos of an existing SKU.',
+        { okLabel: 'Save anyway', danger: false });
       if (!ok) return show(r.error);
       body.confirmed_new_skus = r.unknownSkus;
       r = await api('/api/ageing/grns' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
@@ -10772,7 +10833,7 @@ async function agBatchSave(btn) {
   } finally { done(); }
 }
 async function agbDelete(id) {
-  if (!confirm('Delete this batch?')) return;
+  if (!await uiConfirm('Delete this batch?')) return;
   await api('/api/ageing/batches/' + id, 'DELETE');
   agbList(document.getElementById('agbSku').value.trim());
   loadAgeing();
@@ -11124,7 +11185,7 @@ async function downloadPdf(url, btn, fallbackName, failMsg) {
 
 async function vpoDelete(id) {
   const p = VPO.rows.find(x => x.id === id);
-  if (!confirm('Delete ' + (p ? p.po_no : 'this PO') + '? This cannot be undone.')) return;
+  if (!await uiConfirm('Delete ' + (p ? p.po_no : 'this PO') + '? This cannot be undone.')) return;
   const r = await api('/api/vendor-pos/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   showToast('PO deleted');
@@ -11223,7 +11284,7 @@ async function vbSave(btn) {
 }
 
 async function vbDelete(id) {
-  if (!confirm('Delete this vendor and its call history?')) return;
+  if (!await uiConfirm('Delete this vendor and its call history?')) return;
   const r = await api('/api/vendors/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   showToast('✅ Deleted');
@@ -11399,7 +11460,7 @@ async function vbCallSave(vendorId, btn) {
 }
 
 async function vbCallDelete(id, vendorId) {
-  if (!confirm('Delete this call entry?')) return;
+  if (!await uiConfirm('Delete this call entry?')) return;
   const r = await api('/api/vendors/calls/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   vbLoadCalls(vendorId);
@@ -11407,7 +11468,7 @@ async function vbCallDelete(id, vendorId) {
 }
 
 async function deleteB2B(id){
-  if (!confirm('Remove this order from the book? Its line in the sheet is left where it is.')) return;
+  if (!await uiConfirm('Remove this order from the book? Its line in the sheet is left where it is.')) return;
   const r = await api('/api/b2b/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   showToast('✅ Removed');
@@ -11828,7 +11889,7 @@ async function submitLeaveDecision(action){
 }
 
 async function deleteLeave(id){
-  if (!confirm('Delete this leave request?')) return;
+  if (!await uiConfirm('Delete this leave request?')) return;
   const r = await api('/api/leaves/' + id, 'DELETE');
   if (r.error) { showToast(r.error, 'error'); return; }
   showToast('🗑 Leave deleted');
@@ -13514,7 +13575,7 @@ async function mcDownload(id, btn) {
 
 async function mcDelete(id) {
   const r0 = MC.rows.find(r => r.id === id);
-  if (!confirm('Delete the cost of ' + (r0 ? r0.sku : 'this product') + '? This cannot be undone.')) return;
+  if (!await uiConfirm('Delete the cost of ' + (r0 ? r0.sku : 'this product') + '? This cannot be undone.')) return;
   const r = await api('/api/mulmul-costs/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   showToast('✅ Deleted');
@@ -13748,7 +13809,7 @@ async function ccBulkApply(btn) {
   if (!channels.length) return fail('Choose at least one channel.');
   if (!dates.length) return fail('Choose at least one date.');
   if (action !== 'clear' && !text.trim()) return fail('Write what to put in.');
-  if (action === 'clear' && !confirm('Clear ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's') + ' on ' + dates.length + ' date' + (dates.length === 1 ? '' : 's') + '?')) return;
+  if (action === 'clear' && !await uiConfirm('Clear ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's') + ' on ' + dates.length + ' date' + (dates.length === 1 ? '' : 's') + '?')) return;
   const done = hrmBusy(btn, 'Applying…');
   try {
     const r = await api('/api/content-calendar/bulk', 'PUT', { brand: _ccBrand, month: CC.month, action, channels, dates, text });
@@ -13808,7 +13869,7 @@ async function ccMonthCreate(btn) {
 async function ccDeleteMonth() {
   if (!CC || !CC.month) return;
   const name = ccBrandName() + ' ' + ccMonthName(CC.month);
-  if (!confirm('Delete ' + name + '? Everything planned and ticked in it goes. This cannot be undone.')) return;
+  if (!await uiConfirm('Delete ' + name + '? Everything planned and ticked in it goes. This cannot be undone.')) return;
   const r = await api('/api/content-calendar/months/' + CC.month + '?brand=' + _ccBrand, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   showToast('✅ ' + name + ' deleted');
@@ -14330,7 +14391,7 @@ async function pcSave(btn) {
 
 async function pcDelete() {
   const id = document.getElementById('pcEditId').value;
-  if (!id || !confirm('Delete this style and its ticks from the checklist?')) return;
+  if (!id || !await uiConfirm('Delete this style and its ticks from the checklist?')) return;
   const r = await api('/api/prodcheck/items/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error, 'error');
   closeModal('pcModal');
@@ -14729,7 +14790,7 @@ function samplePick(key) {
 
 async function sampleDelete(id) {
   const r = _sampleRows.find(x => x.id === id);
-  if (!confirm('Delete ' + (r ? r.style_id : 'this style') + '? This cannot be undone.')) return;
+  if (!await uiConfirm('Delete ' + (r ? r.style_id : 'this style') + '? This cannot be undone.')) return;
   try {
     await api('/api/samples/' + id, 'DELETE');
     showToast('Style deleted');
@@ -15133,7 +15194,7 @@ async function saveB2BParty(btn) {
 
 async function b2bPartyDelete(id) {
   const r = (_b2bParties.prospects || []).find(x => x.party_id === id);
-  if (!confirm('Remove ' + (r ? r.party_name : 'this prospect') + ' from the list?')) return;
+  if (!await uiConfirm('Remove ' + (r ? r.party_name : 'this prospect') + ' from the list?')) return;
   try {
     await api('/api/b2b/parties/' + id, 'DELETE');
     showToast('Prospect removed');
@@ -15463,7 +15524,7 @@ async function scSave(btn) {
 }
 
 async function scDelete(id) {
-  if (!confirm('Delete this entry? This cannot be undone.')) return;
+  if (!await uiConfirm('Delete this entry? This cannot be undone.')) return;
   const r = await api('/api/scot/contacts/' + id, 'DELETE');
   if (r.error) return showToast('⚠️ ' + r.error);
   showToast('✅ Deleted');

@@ -2364,6 +2364,21 @@
   </div>
 </div>
 
+<!-- ── One shared confirm / prompt dialog, used in place of the browser's
+     native confirm()/prompt() everywhere in the app (see uiConfirm/uiPrompt). ── -->
+<div class="modal-overlay" id="uiConfirmModal">
+  <div class="modal" style="width:420px;max-width:92vw">
+    <div id="uiConfirmMsg" style="font-size:14px;line-height:1.55;color:var(--foreground);white-space:pre-line"></div>
+    <div id="uiPromptWrap" style="display:none;margin-top:14px">
+      <input type="text" id="uiPromptInput" style="width:100%"/>
+    </div>
+    <div class="modal-footer" style="justify-content:flex-end;gap:8px">
+      <button class="btn btn-outline" id="uiConfirmCancelBtn" type="button">Cancel</button>
+      <button class="btn btn-primary" id="uiConfirmOkBtn" type="button">OK</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="grnListModal">
   <div class="modal" style="width:1180px;max-width:96vw;max-height:92vh;overflow:auto">
     <h3>Receiving - challans and GRN</h3>
