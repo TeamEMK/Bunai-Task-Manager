@@ -435,9 +435,23 @@ async function grnFromBody(b, stage) {
   if (!lines.length) throw httpError(400, 'Add at least one SKU with a received quantity.');
   // Typed in any case (buma-1387-xs): matched to the catalogue's own spelling.
   const known = new Map((await db.rows(`SELECT sku FROM uni_items WHERE sku IN (${lines.map(() => '?').join(',')})`, lines.map(l => l.sku))).map(r => [String(r.sku).toUpperCase(), r.sku]));
-  const bad = lines.find(l => !known.has(String(l.sku).toUpperCase()));
-  if (bad) throw httpError(400, 'No SKU "' + bad.sku + '" in the catalogue.');
-  lines.forEach(l => { l.sku = known.get(String(l.sku).toUpperCase()); });
+  // A genuinely new product's SKU reaches Unicommerce only after this - it is
+  // received and QC'd first, listed there second. So a SKU the catalogue does
+  // not know yet is not refused outright: the page asks to confirm it is meant
+  // (catching a typo of an existing SKU) and resends with it listed here.
+  const confirmedNew = new Set((Array.isArray(b.confirmed_new_skus) ? b.confirmed_new_skus : []).map(s => String(s || '').trim().toUpperCase()));
+  const unknown = lines.filter(l => !known.has(String(l.sku).toUpperCase()));
+  const unconfirmed = unknown.filter(l => !confirmedNew.has(String(l.sku).toUpperCase()));
+  if (unconfirmed.length) {
+    throw httpError(400,
+      unconfirmed.length === 1
+        ? 'No SKU "' + unconfirmed[0].sku + '" in the catalogue yet.'
+        : unconfirmed.length + ' SKUs are not in the catalogue yet: ' + unconfirmed.map(l => l.sku).join(', '),
+      { unknownSkus: unconfirmed.map(l => l.sku) });
+  }
+  // A known SKU takes the catalogue's own spelling; a confirmed new one is kept
+  // exactly as typed - there is no catalogue entry yet to match it to.
+  lines.forEach(l => { const hit = known.get(String(l.sku).toUpperCase()); if (hit) l.sku = hit; });
   return { vendor_id: vendor ? vendor.id : null, vendor_name: vendor ? vendor.vendor_name : '', receive_date: b.receive_date, inward_date: inward, note: clip(b.note, 500), vendor_challan_no: clip(b.vendor_challan_no, 60), vendor_invoice_no: clip(b.vendor_invoice_no, 60), colour: clip(b.colour, 80), lines };
 }
 

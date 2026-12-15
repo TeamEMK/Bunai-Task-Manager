@@ -30,14 +30,17 @@ function errorHandler(err, req, res, next) {
 
   const status = err.status || err.statusCode || 500;
   if (status >= 500) console.error(`  ❌ ${req.method} ${req.originalUrl}:`, err.stack || err.message);
-  res.status(status).json({ error: err.message || 'Something went wrong. Please try again.' });
+  res.status(status).json({ error: err.message || 'Something went wrong. Please try again.', ...(err.extra || {}) });
 }
 
 // Throwable HTTP error, so a handler can `throw httpError(404, 'Task not found')`
-// instead of returning a response from three nesting levels down.
-function httpError(status, message) {
+// instead of returning a response from three nesting levels down. extra is
+// merged into the JSON response beside "error" - for data the page needs to
+// act on the failure (e.g. which SKUs it should offer to confirm as new).
+function httpError(status, message, extra) {
   const err = new Error(message);
   err.status = status;
+  if (extra) err.extra = extra;
   return err;
 }
 

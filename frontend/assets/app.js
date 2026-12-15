@@ -10662,7 +10662,19 @@ async function grnSave(btn) {
   if (m === 'qc') { body.qc_done = true; body.qc_date = v('grnQcDate'); }
   const done = hrmBusy(btn, 'Saving…');
   try {
-    const r = await api('/api/ageing/grns' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
+    let r = await api('/api/ageing/grns' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
+    // A SKU the catalogue (Unicommerce) does not know yet: goods are received
+    // and QC'd here before they are ever listed there, so this asks rather
+    // than refusing outright - it still catches a typo of an existing SKU.
+    if (r.error && Array.isArray(r.unknownSkus) && r.unknownSkus.length) {
+      const ok = confirm((r.unknownSkus.length === 1
+        ? 'SKU "' + r.unknownSkus[0] + '" is not in the Unicommerce catalogue yet.'
+        : r.unknownSkus.length + ' SKUs are not in the Unicommerce catalogue yet:\n' + r.unknownSkus.join(', '))
+        + '\n\nSave anyway as new product(s)? Make sure these are correct, not typos of an existing SKU.');
+      if (!ok) return show(r.error);
+      body.confirmed_new_skus = r.unknownSkus;
+      r = await api('/api/ageing/grns' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
+    }
     if (r.error) return show(r.error);
     closeModal('grnModal');
     if (m === 'challan' && !id) {
