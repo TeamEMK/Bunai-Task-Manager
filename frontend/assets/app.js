@@ -13213,8 +13213,8 @@ async function mcOpen(id, copy) {
   document.getElementById('mcVendorCost').value = p && p.vendor_cost != null ? p.vendor_cost : '';
   document.getElementById('mcFinalCost').value = p && p.final_cost != null ? p.final_cost : '';
   document.getElementById('mcOverhead').value = p && p.overhead != null ? p.overhead : '';
-  // A new product starts in percent; a saved one keeps what it was saved in.
-  document.getElementById('mcOverheadType').value = (p && p.overhead_type) || 'pct';
+  // A new product starts in rupees; a saved one keeps what it was saved in.
+  document.getElementById('mcOverheadType').value = (p && p.overhead_type) || 'amt';
   document.getElementById('mcProfit').value = p && p.profit != null ? p.profit : '';
   document.getElementById('mcProfitType').value = (p && p.profit_type) || 'pct';
   mcShowPhoto(p && !copy ? p.image_url : '');

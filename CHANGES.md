@@ -25,6 +25,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Bunai Product Cost: Overhead now defaults to rupees, not percent
+- Type: fix
+- What: The Add-product form for Bunai Product Cost (the Overhead field only exists for the Bunai brand — Mulmul's summary box has no overhead/profit at all) was defaulting a brand-new product's "Overhead" type dropdown to `pct` (%). The database column it's saved to, `mulmul_costs.overhead_type`, already defaults to `'amt'` (rupees) — the frontend's own default for a new, unsaved form just didn't match it. Changed the one line (`frontend/assets/app.js`, inside `mcOpen()`) so a new product now starts with Overhead in ₹; an already-saved product still opens in whichever type it was saved in, and the %/₹ dropdown itself is unchanged — switching to % is still possible, just not the default anymore.
+- Why: User said Overhead was showing in % by default and they want it in rupees.
+- Files: `frontend/assets/app.js` (`mcOpen()`)
+- DB/API impact: none — purely a default value in an unsaved form; the column's own DB default was already `amt`.
+- Risks: none. One default value changed; the dropdown and saved-data behavior are untouched.
+- How to test: Verified with Playwright against the local server — opened "+ Add product" on Bunai Product Cost and confirmed the Overhead type dropdown now reads `amt` (₹) instead of `pct` (%).
+- Status: done
+
 ### 2026-12-15 — Sample Style MIS: new "Repeat" column, right of Final
 - Type: feature
 - What: Added a "Repeat" column to the Sample Style MIS table, positioned right after "Final" (costing) and before "Website" (pricing), as asked. It's a dropdown — Yes / No / Other — matching the existing "Lining?" field's pattern: picking "Other" enables a free-text "Repeat note" box (e.g. which earlier style this repeats, or any other context); picking Yes/No clears and disables it. New DB columns `sample_styles.repeat_status` and `sample_styles.repeat_note` (both app-only, like the existing `price_wholesale`/`vendor_id` columns — NOT part of the client's own 16-column Google Sheet layout, so the sheet export is untouched). The table's edit history log picks it up automatically (it already logs every `COLS` entry).
