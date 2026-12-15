@@ -25,6 +25,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Vendor Product Cost: Profit and Overhead boxes swap places too
+- Type: fix
+- What: When the Vendor Product Cost feature was built, only the calculation order and the running-subtotal label were swapped (profit worked out first, then overhead) - the on-screen boxes themselves stayed in the same Overhead-then-Profit position as Bunai. User pointed out they'd asked for the boxes themselves to swap too, so for Vendor the Profit box now appears first, then "Total before overhead", then the Overhead box - Bunai is unchanged (Overhead, then "Total before profit", then Profit). The math was already correct from the earlier change; this only moves which box sits where.
+- Why: User said the visual order should match what they'd originally asked for - profit entered first, overhead after - not just the math.
+- Files: `frontend/app.html` (added stable ids `mcOverheadGroup`/`mcBeforeProfitGroup`/`mcProfitGroup` to the three field wrappers), `frontend/assets/app.js` (`mcOpen()`: reorders those three DOM nodes by brand, right beside the existing label/note swap)
+- DB/API impact: none - purely a DOM reorder in the Add/Edit modal.
+- Risks: low. The reorder runs every time the modal opens, is idempotent (safe to run repeatedly), and does not touch the elements' own ids, so `mcRecalc()`/`mcSave()` keep working unchanged by field id regardless of position.
+- How to test: Verified with Playwright - Bunai's modal still shows Overhead, then the subtotal, then Profit; Vendor's now shows Profit, then the subtotal (relabelled "Total before overhead"), then Overhead. Re-ran the ₹1,000 + 10% profit + ₹200 overhead test and confirmed the Internal Price is still ₹1,300, unaffected by the reorder.
+- Status: done
+
 ### 2026-12-15 — Vendor PO header: Bunai's own GSTIN and CIN
 - Type: chore
 - What: `backend/src/services/vendorPoPdf.js` already prints Bunai's own GSTIN and CIN in the PO header from env vars `BUNAI_GSTIN`/`BUNAI_CIN` if set (code needed no change) — they just weren't set anywhere yet. Documented both as optional vars in `.env.example` and filled the real values into local `.env` for testing, using the numbers Pooja shared (GSTIN 08AAOCB2100K1ZT, CIN U13921RJ2025PTC109683).

@@ -2579,14 +2579,14 @@
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px">
         <div class="form-group"><label>Total (&#8377;)</label>
           <input type="text" id="mcBTotal" readonly style="background:#f1f5f9;font-weight:700"/></div>
-        <div class="form-group"><label>Overhead</label>
+        <div class="form-group" id="mcOverheadGroup"><label>Overhead</label>
           <div style="display:flex;gap:6px"><input type="text" id="mcOverhead" inputmode="decimal" oninput="mcRecalc()" style="flex:1"/>
             <select id="mcOverheadType" onchange="mcRecalc()" style="width:68px"><option value="pct">%</option><option value="amt">&#8377;</option></select></div>
           <div id="mcOverheadAmt" style="font-size:11.5px;color:var(--faint);margin-top:4px"></div></div>
-        <div class="form-group"><label id="mcBeforeProfitLabel">Total before profit (&#8377;)</label>
+        <div class="form-group" id="mcBeforeProfitGroup"><label id="mcBeforeProfitLabel">Total before profit (&#8377;)</label>
           <input type="text" id="mcBeforeProfit" readonly style="background:#f1f5f9;font-weight:700"/>
           <div id="mcBeforeProfitNote" style="font-size:11.5px;color:var(--faint);margin-top:4px">Total + overhead. The profit is worked on this.</div></div>
-        <div class="form-group"><label>Profit</label>
+        <div class="form-group" id="mcProfitGroup"><label>Profit</label>
           <div style="display:flex;gap:6px"><input type="text" id="mcProfit" inputmode="decimal" oninput="mcRecalc()" style="flex:1"/>
             <select id="mcProfitType" onchange="mcRecalc()" style="width:68px"><option value="pct">%</option><option value="amt">&#8377;</option></select></div>
           <div id="mcProfitAmt" style="font-size:11.5px;color:var(--faint);margin-top:4px"></div></div>

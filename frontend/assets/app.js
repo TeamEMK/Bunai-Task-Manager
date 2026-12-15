@@ -13273,12 +13273,18 @@ async function mcOpen(id, copy) {
     : 'One line per cost component. Amount is Quantity × Rate; lines left empty are not saved.';
   document.getElementById('mcBunSum').style.display = summary ? '' : 'none';
   document.getElementById('mcMulSum').style.display = summary ? 'none' : 'grid';
-  // Vendor works the sheet the other way round - profit first, then overhead -
-  // so the running-subtotal field between them is relabelled to match.
+  // Vendor works the sheet the other way round - profit first, then overhead
+  // on top of that - so the Profit and Overhead boxes swap places, and the
+  // running-subtotal field between them is relabelled to match.
   document.getElementById('mcBeforeProfitLabel').textContent = ven ? 'Total before overhead (₹)' : 'Total before profit (₹)';
   document.getElementById('mcBeforeProfitNote').textContent = ven
     ? 'Total + profit. The overhead is worked on this.'
     : 'Total + overhead. The profit is worked on this.';
+  {
+    const og = document.getElementById('mcOverheadGroup'), mg = document.getElementById('mcBeforeProfitGroup'),
+          pg = document.getElementById('mcProfitGroup'), anchor = document.getElementById('mcSelling').closest('.form-group');
+    (ven ? [pg, mg, og] : [og, mg, pg]).forEach(el => anchor.parentElement.insertBefore(el, anchor));
+  }
   document.getElementById('mcTitle').textContent = !p ? 'Add ' + brand + ' product cost' : copy ? 'New product, copied from ' + p.sku : p.sku + ' · ' + brand + ' product cost';
   document.getElementById('mcSku').placeholder = bun ? 'e.g. BUNA-2972' : ven ? 'e.g. VEN-1001' : 'e.g. MUL-1001';
   document.getElementById('mcVendorCost').value = p && p.vendor_cost != null ? p.vendor_cost : '';
