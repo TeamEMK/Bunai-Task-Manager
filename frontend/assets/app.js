@@ -10469,7 +10469,7 @@ async function agDetailOpen(style) {
 // Goods arrive: a challan (pending QC) is given to the vendor. After QC the GRN is made with what was accepted,
 // rejected and damaged. The stock then goes live in Unicommerce and the ageing starts by itself.
 let _grnVendors = null, _grnTab = 'pending', _grnMode = 'grn', _grnTimer = null;
-const GRN_TABS = [['pending', 'Pending QC'], ['grns', 'GRNs'], ['accepted', 'Accepted'], ['rejected', 'Rejected'], ['damaged', 'Damaged']];
+const GRN_TABS = [['all', 'All'], ['pending', 'Pending QC'], ['grns', 'GRNs'], ['accepted', 'Accepted'], ['rejected', 'Rejected'], ['damaged', 'Damaged']];
 const grnNum = (v) => { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); if (t === '') return 0; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 function grnDebounced() { clearTimeout(_grnTimer); _grnTimer = setTimeout(grnListLoad, 300); }
 function grnListOpen(tab) {
@@ -10502,7 +10502,37 @@ async function grnListLoad() {
   if (seq !== _grnSeq) return;
   if (d.error) { body.innerHTML = '<tr><td colspan="10" class="empty">' + dtEscape(d.error) + '</td></tr>'; return; }
   document.getElementById('grnAvg').textContent = d.avg_days != null ? 'Receive → inward: ' + d.avg_days + ' days on average (' + d.counted + ' GRN' + (d.counted === 1 ? '' : 's') + ' with both dates).' : '';
-  const admin = ME && ME.role === 'admin', pending = _grnTab === 'pending';
+  const admin = ME && ME.role === 'admin';
+  if (_grnTab === 'all') {
+    // Every challan and GRN ever made, whoever made it - sorted by the
+    // vendor's company so the same vendor's entries sit together.
+    const rows = d.rows.filter(g => !q || [g.grn_no, g.challan_no, g.vendor_name, g.vendor_company, g.created_by_name, g.skus, g.note].join(' ').toLowerCase().includes(q.toLowerCase()))
+      .slice().sort((a, b) => (a.vendor_company || a.vendor_name || '').localeCompare(b.vendor_company || b.vendor_name || ''));
+    document.getElementById('grnTotal').textContent = rows.length + ' challan' + (rows.length === 1 ? '' : 's') + ' and GRNs';
+    head.innerHTML = '<tr><th>GRN / Challan</th><th>Vendor</th><th>Receiver</th><th>Received on</th><th>Status</th><th>SKUs</th><th style="text-align:right">Received qty</th><th>Action</th></tr>';
+    body.innerHTML = rows.length ? rows.map(g => {
+      const pending = g.qc_status === 'Pending QC';
+      const no = pending
+        ? '<b>' + dtEscape(g.challan_no) + '</b>'
+        : '<b>' + dtEscape(g.grn_no) + '</b>' + (g.challan_no ? '<div style="font-size:10.5px;color:var(--faint)">' + dtEscape(g.challan_no) + '</div>' : '');
+      const status = pending
+        ? '<span style="color:#b45309;font-weight:600">Pending QC</span>'
+        : '<span style="color:#15803d;font-weight:600">Done</span>';
+      const action = pending
+        ? '<button class="btn btn-sm btn-primary" onclick="grnOpen(' + g.id + ',\'qc\')">Do QC → GRN</button> '
+          + '<button class="btn btn-sm btn-outline" onclick="grnChallan(' + g.id + ', this)">Challan PDF</button> <button class="btn btn-sm btn-outline" onclick="grnOpen(' + g.id + ',\'challan\')">Edit</button>'
+        : (g.challan_no ? '<button class="btn btn-sm btn-outline" onclick="grnChallan(' + g.id + ', this)">Challan</button> ' : '')
+          + '<button class="btn btn-sm btn-outline" onclick="grnPdf(' + g.id + ', this)">GRN PDF</button> '
+          + '<button class="btn btn-sm btn-outline" onclick="grnOpen(' + g.id + ',\'grn\')">Edit</button>';
+      return '<tr><td>' + no + '</td><td>' + dtEscape(g.vendor_company || g.vendor_name || '—') + '</td>'
+        + '<td>' + dtEscape(g.created_by_name || '—') + '</td><td>' + g.receive_date + '</td><td>' + status + '</td>'
+        + '<td style="font-size:12px;color:var(--muted-foreground);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + dtEscape(g.skus || '') + '">' + g.line_count + ' SKU' + (g.line_count === 1 ? '' : 's') + '</td>'
+        + '<td style="text-align:right;font-weight:700">' + n(g.received) + '</td>'
+        + '<td style="white-space:nowrap">' + action + (admin ? ' <button class="btn btn-sm btn-outline" onclick="grnDelete(' + g.id + ')">Delete</button>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">No challans or GRNs yet.</td></tr>';
+    return;
+  }
+  const pending = _grnTab === 'pending';
   const rows = d.rows.filter(g => (pending ? g.qc_status === 'Pending QC' : g.qc_status !== 'Pending QC')
     && (!q || [g.grn_no, g.challan_no, g.vendor_name, g.vendor_company, g.skus, g.note].join(' ').toLowerCase().includes(q.toLowerCase())));
   document.getElementById('grnTotal').textContent = rows.length + (pending ? ' challan' : ' GRN') + (rows.length === 1 ? '' : 's');

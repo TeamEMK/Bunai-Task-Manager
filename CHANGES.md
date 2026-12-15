@@ -25,6 +25,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Challans & GRN list: new "All" tab, every challan and GRN together
+- Type: feature
+- What: Added an "All" tab (now first/default-ordered in the tab strip, before Pending QC) to the Challans & GRN list showing every challan and GRN ever made - pending or done - in one list, sorted by the vendor's company name so the same vendor's entries sit together. Adds a Receiver column (who made it, from `created_by_name`) and a Status column (Pending QC / Done); actions per row match whichever stage it's actually in (Do QC → GRN for a pending challan, GRN PDF/Challan/Edit for a done one). The other tabs (Pending QC, GRNs, Accepted, Rejected, Damaged) are unchanged.
+- Why: User asked for a separate tab showing everything made so far, with who made it, sorted by vendor company.
+- Files: `frontend/assets/app.js` (`GRN_TABS`, `grnListLoad()` - new `'all'` branch; no backend change needed, it reuses the existing `/api/ageing/grns` response which already carries `vendor_company` and `created_by_name`)
+- DB/API impact: none - purely a new client-side view over data already returned by the existing endpoint.
+- Risks: low. Additive UI only; no existing tab's query, rendering or actions changed.
+- How to test: Verified with Playwright against the local server - created one pending challan (vendor company "Zeta Fabrics") and one completed GRN (vendor company "Alpha Textiles"), opened the All tab, and confirmed both rows appear together sorted alphabetically by company (Alpha before Zeta), each showing the correct Receiver, Status and context-appropriate actions. Deleted the test data afterward.
+- Status: done
+
 ### 2026-12-15 — Challans & GRN list: Vendor column shows the company name, not the person's
 - Type: fix
 - What: The "Vendor" column in the Challans & GRN list (all its tabs: Pending QC, GRNs, Accepted, Rejected, Damaged) was showing `grns.vendor_name` — the vendor's own personal name, denormalized onto the GRN row at save time. Now it shows the vendor's company name instead (`vendor_book.company`, joined live by `vendor_id`, so it reflects the vendor's current company even if that changes after the GRN was saved), falling back to the person's name only if that vendor has no company on file. The search box in that modal now also matches on company name.
