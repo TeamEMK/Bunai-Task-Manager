@@ -1,5 +1,5 @@
 // ══════════════════════════════════════════════════════
-// PRODUCT COST (/api/mulmul-costs) - Mulmul and Bunai
+// PRODUCT COST (/api/mulmul-costs) - Mulmul, Bunai and Vendor
 //
 // What one product costs to make, part by part: main fabric, dye, lining,
 // dupatta, laces, handwork, stitching and the rest. The fields are the client's
@@ -12,9 +12,10 @@
 //   • vendor - what the vendor quoted, typed;
 //   • final - the cost decided on, typed (often neither of the other two).
 //
-// One list per brand: Mulmul (the original) and Bunai. Each is its own page
-// that can be handed to a person on its own, so the brand decides which page
-// grant a request needs.
+// One list per brand: Mulmul (the original), Bunai, and Vendor - laid out the
+// same as Bunai, just with profit added before overhead instead of after (see
+// priceUp()). Each is its own page that can be handed to a person on its own,
+// so the brand decides which page grant a request needs.
 //
 // A product is saved whole: its lines are replaced on every save, the way the
 // sheet is edited, rather than merged one by one.
@@ -29,9 +30,11 @@ const { setInternalFromCost } = require('./samples.routes');
 
 const router = express.Router();
 
-const BRAND_PAGE = { mulmul: 'mulmulcost', bunai: 'bunaicost' };
-const BRAND_NAME = { mulmul: 'Mulmul', bunai: 'Bunai' };
-const brandOf = (v) => (v === 'bunai' ? 'bunai' : 'mulmul');
+const BRAND_PAGE = { mulmul: 'mulmulcost', bunai: 'bunaicost', vendor: 'vendorcost' };
+const BRAND_NAME = { mulmul: 'Mulmul', bunai: 'Bunai', vendor: 'Vendor' };
+// Vendor is laid out exactly like Bunai (same fixed particulars, photo, PDF),
+// just with profit and overhead swapped - see priceUp().
+const brandOf = (v) => (v === 'bunai' ? 'bunai' : v === 'vendor' ? 'vendor' : 'mulmul');
 // The page grant for the brand this request is about: named in the query or
 // the body, or - for one product - the brand that product was saved under.
 const brandPage = (pick) => (req, res, next) => {
@@ -73,9 +76,17 @@ const AMT_TYPES = ['amt', 'pct'];
 const round2 = (n) => Math.round(n * 100) / 100;
 // One on top of the other, as the client works it: overhead on the total, then
 // profit on the total with its overhead - 200 + 10% = 220, + 15% = 253.
-function priceUp(total, r) {
+// Vendor works the same sheet the other way round - profit first, then
+// overhead on the total with its profit - so the two are swapped for it.
+function priceUp(total, r, brand) {
   if (total == null) return { overhead: null, beforeProfit: null, profit: null, selling: null };
   const part = (base, v, t) => (v == null ? 0 : t === 'pct' ? base * Number(v) / 100 : Number(v));
+  if (brand === 'vendor') {
+    const profit = round2(part(total, r.profit, r.profit_type));
+    const beforeOverhead = round2(total + profit);
+    const overhead = round2(part(beforeOverhead, r.overhead, r.overhead_type));
+    return { profit, beforeOverhead, overhead, selling: round2(beforeOverhead + overhead) };
+  }
   const overhead = round2(part(total, r.overhead, r.overhead_type));
   const beforeProfit = round2(total + overhead);
   const profit = round2(part(beforeProfit, r.profit, r.profit_type));
@@ -113,10 +124,11 @@ function fromBody(b, brand) {
   });
   if (!lines.length) throw httpError(400, 'Fill in at least one cost line.');
   // Mulmul: each component on one line only - a fixed one, or a name typed on
-  // an Other line. Plain unnamed "Other" may repeat. Bunai's sheet has several
-  // lines under one component (three main fabrics, six laces), so it may repeat.
+  // an Other line. Plain unnamed "Other" may repeat. Bunai's sheet (and
+  // Vendor's, laid out the same way) has several lines under one component
+  // (three main fabrics, six laces), so it may repeat.
   const seen = new Set();
-  for (const l of brand === 'bunai' ? [] : lines) {
+  for (const l of brand === 'bunai' || brand === 'vendor' ? [] : lines) {
     if (l.component === 'Other') continue;
     const key = l.component.toLowerCase();
     if (seen.has(key)) throw httpError(400, l.component + ' is on two lines. Put both on one line, or give the second a different name.');
@@ -166,7 +178,7 @@ router.get('/mulmul-costs', requireAuth, byQuery, asyncRoute(async (req, res) =>
     brand: req.costBrand, components: COMPONENTS, uoms: UOMS,
     rows: rows.map(({ line_count, ...r }) => ({ ...r, lines: Number(line_count), total: money(r.total),
       vendor_cost: money(r.vendor_cost), final_cost: money(r.final_cost), unpriced: Number(r.unpriced) || 0,
-      selling_price: priceUp(money(r.total), r).selling })),
+      selling_price: priceUp(money(r.total), r, req.costBrand).selling })),
   });
 }));
 

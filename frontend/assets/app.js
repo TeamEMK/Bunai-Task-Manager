@@ -301,7 +301,7 @@ function setMinDates() {
 // ══════════════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════════════
-const pageTitles = {dashboard:'Dashboard',alltasks:'All Tasks',approvals:'Approvals',users:'Users',hr:'Employees',hrsheet:'HR',hrm:'Recruitment',influencers:'Influencers',b2b:'Bunai B2B',b2bexport:'Bunai B2B Exports',profile:'Profile',daily:'Daily Task Form',dailyreports:'Daily Reports',mis:'MIS Report',fms:'FMS Admin','fms-tasks':'FMS Tasks',merchfms:'Form',pms:'PMS — Production',clients:'Project Master',compliance:'Compliance Tracker',leaves:'Leave Tracker',ims:'Inventory (IMS)',stock:'Stock',sales:'Sales',returns:'Returns',shipments:'Shipments',vendors:'Vendor Name',vendorpo:'Vendor PO',ageing:'Inventory Ageing',catalog:'Catalog',samples:'Sample Style MIS',prodcheck:'Production Checklist',attendance:'Attendance',mulmulcost:'Mulmul Product Cost',bunaicost:'Bunai Product Cost',contentcal:'Content Calendar',warehouse:'Warehouse',scot:'SCOT — Calling List',inventory:'Team Assets'};
+const pageTitles = {dashboard:'Dashboard',alltasks:'All Tasks',approvals:'Approvals',users:'Users',hr:'Employees',hrsheet:'HR',hrm:'Recruitment',influencers:'Influencers',b2b:'Bunai B2B',b2bexport:'Bunai B2B Exports',profile:'Profile',daily:'Daily Task Form',dailyreports:'Daily Reports',mis:'MIS Report',fms:'FMS Admin','fms-tasks':'FMS Tasks',merchfms:'Form',pms:'PMS — Production',clients:'Project Master',compliance:'Compliance Tracker',leaves:'Leave Tracker',ims:'Inventory (IMS)',stock:'Stock',sales:'Sales',returns:'Returns',shipments:'Shipments',vendors:'Vendor Name',vendorpo:'Vendor PO',ageing:'Inventory Ageing',catalog:'Catalog',samples:'Sample Style MIS',prodcheck:'Production Checklist',attendance:'Attendance',mulmulcost:'Mulmul Product Cost',bunaicost:'Bunai Product Cost',vendorcost:'Vendor Product Cost',contentcal:'Content Calendar',warehouse:'Warehouse',scot:'SCOT — Calling List',inventory:'Team Assets'};
 
 function toggleSidebar() {
   const sb = document.getElementById('sidebar');
@@ -442,7 +442,7 @@ const PAGE_GRANTS = [
   { key: 'sales', label: 'Sales' }, { key: 'returns', label: 'Returns' },
   { key: 'shipments', label: 'Shipments' }, { key: 'vendors', label: 'Vendor Name' }, { key: 'vendorpo', label: 'Vendor PO' }, { key: 'ageing', label: 'Inventory Ageing' }, { key: 'catalog', label: 'Catalog' },
   { key: 'scot', label: 'SCOT' }, { key: 'warehouse', label: 'Warehouse' },
-  { key: 'samples', label: 'Sampling' }, { key: 'prodcheck', label: 'Production Checklist' }, { key: 'attendance', label: 'Attendance' }, { key: 'mulmulcost', label: 'Mulmul Product Cost' }, { key: 'bunaicost', label: 'Bunai Product Cost' },
+  { key: 'samples', label: 'Sampling' }, { key: 'prodcheck', label: 'Production Checklist' }, { key: 'attendance', label: 'Attendance' }, { key: 'mulmulcost', label: 'Mulmul Product Cost' }, { key: 'bunaicost', label: 'Bunai Product Cost' }, { key: 'vendorcost', label: 'Vendor Product Cost' },
   { key: 'contentcal', label: 'Content Calendar' },
   { key: 'ims', label: 'IMS' },
   { key: 'mis', label: 'MIS Report' }, { key: 'fms', label: 'FMS Admin' },
@@ -458,8 +458,8 @@ function hasPage(key) {
   return !!ME && (ME.role === 'admin' || (Array.isArray(ME.pages) && ME.pages.includes(key)));
 }
 
-// The page element a page key shows. Bunai Product Cost is Mulmul's page, for the other brand.
-const pageDom = (page) => (page === 'bunaicost' ? 'mulmulcost' : page === 'b2bexport' ? 'b2b' : page);
+// The page element a page key shows. Bunai and Vendor Product Cost are Mulmul's page, for the other brands.
+const pageDom = (page) => (page === 'bunaicost' || page === 'vendorcost' ? 'mulmulcost' : page === 'b2bexport' ? 'b2b' : page);
 
 // An address can be typed or bookmarked, so never trust it — the page must
 // exist and the signed-in role must be allowed to open it.
@@ -549,7 +549,7 @@ function navigate(page, el, fromHistory) {
   if (page==='attendance') loadAttendance();
   if (page==='catalog') loadCatalog(1);
   if (page==='samples') loadSamples();
-  if (page==='mulmulcost' || page==='bunaicost') { MC_BRAND = page==='bunaicost' ? 'bunai' : 'mulmul'; loadMulmulCosts(); }
+  if (page==='mulmulcost' || page==='bunaicost' || page==='vendorcost') { MC_BRAND = page==='bunaicost' ? 'bunai' : page==='vendorcost' ? 'vendor' : 'mulmul'; loadMulmulCosts(); }
   if (page==='contentcal') loadContentCal();
   if (page==='warehouse') loadWarehouse();
   if (page==='scot') loadScot();
@@ -12994,7 +12994,14 @@ const MC_FIXED_BRAND = {
   bunai: ['Main Fabric', 'Second Fabric', 'Lining', 'Dupatta Fabric', 'Handwork', 'Machine Embroidery',
     'Stitching', 'Dupatta Making', 'Laces', 'Material', 'Pikow', 'Miscellaneous', 'Finishing'],
 };
+// Vendor is laid out exactly like Bunai - same particulars, same summary box,
+// same PDF - only the order of profit and overhead is swapped (see mcRecalc).
+MC_FIXED_BRAND.vendor = MC_FIXED_BRAND.bunai;
 const mcBunai = () => MC_BRAND === 'bunai';
+const mcVendor = () => MC_BRAND === 'vendor';
+// The Bunai-style summary box (total → overhead/profit → selling), the photo
+// and the PDF download: Bunai and Vendor share all of this, in either order.
+const mcHasSummary = () => mcBunai() || mcVendor();
 // A Drive link is a page, not a picture; Drive's thumbnail address for the same
 // file is one (the upload makes every photo readable by link). Drive refuses it
 // when the request names our page as its referrer, so every <img> using it
@@ -13008,7 +13015,7 @@ const mcFixed = () => MC_FIXED_BRAND[MC_BRAND] || MC_FIXED_BRAND.mulmul;
 async function loadMulmulCosts() {
   const body = document.getElementById('mcBody');
   if (!body) return;
-  const bun = mcBunai();
+  const bun = mcHasSummary();
   const cols = bun ? 7 : 8;
   document.getElementById('mcHead').innerHTML = '<tr><th>SKU</th><th>Category</th><th style="text-align:right">Cost lines</th>'
     + (bun ? '<th style="text-align:right">Total (&#8377;)</th><th style="text-align:right">Internal price (&#8377;)</th>'
@@ -13044,7 +13051,7 @@ async function loadMulmulCosts() {
         + '<td style="text-align:right;font-weight:700;color:var(--brand-deep)">' + mcInr(r.final_cost) + '</td>')
     + '<td style="font-size:12.5px;color:var(--muted-foreground)">' + dtEscape(r.updated || '') + (r.updated_by_name ? '<div style="font-size:11px">by ' + dtEscape(r.updated_by_name) + '</div>' : '') + '</td>'
     + '<td style="white-space:nowrap" onclick="event.stopPropagation()">'
-    + (bun ? '<button class="btn btn-sm btn-outline" style="font-weight:700;color:var(--brand-deep)" onclick="mcDownload(' + r.id + ', this)" title="The cost sheet as a PDF, for use inside Bunai">⬇ Download</button> ' : '')
+    + (bun ? '<button class="btn btn-sm btn-outline" style="font-weight:700;color:var(--brand-deep)" onclick="mcDownload(' + r.id + ', this)" title="The cost sheet as a PDF">⬇ Download</button> ' : '')
     + '<button class="btn btn-sm" onclick="mcOpen(' + r.id + ')">Edit</button> '
     + '<button class="btn btn-sm btn-outline" onclick="mcOpen(' + r.id + ', true)" title="Start a new product from this one">Copy</button> '
     + '<button class="btn btn-sm btn-outline" onclick="mcDelete(' + r.id + ')">Delete</button>'
@@ -13080,7 +13087,7 @@ function mcLineHtml(l, extra) {
     // A fixed line is left empty rather than removed; Other lines and Bunai's
     // extra lines go. Bunai's fixed line has a "+" for another line of it.
     + '<td style="white-space:nowrap">' + (other || extra ? remove
-      : mcBunai() ? '<a href="#" class="mc-plus" onclick="mcAddSame(this);return false" title="Another line of ' + dtEscape(comp) + '">+</a>' : '') + '</td>'
+      : mcHasSummary() ? '<a href="#" class="mc-plus" onclick="mcAddSame(this);return false" title="Another line of ' + dtEscape(comp) + '">+</a>' : '') + '</td>'
     + '</tr>';
 }
 
@@ -13110,9 +13117,9 @@ function mcRecalc() {
   document.getElementById('mcTotal').textContent = any ? mcInr(total) : '—';
   document.getElementById('mcTentative').value = any ? mcInr(total) : '';
   // Bunai: total, overhead, profit, selling price (no GST on this sheet).
-  if (mcBunai()) {
-    // One on top of the other: overhead on the total, profit on the total with
-    // its overhead (200 + 10% = 220, + 15% = 253).
+  // Vendor is the same sheet worked the other way round - profit first, then
+  // overhead on top of that - see mcOpen() for the label swap that goes with it.
+  if (mcHasSummary()) {
     const part = (id, base) => {
       const v = mcNum(document.getElementById(id).value);
       const pct = document.getElementById(id + 'Type').value === 'pct';
@@ -13120,12 +13127,23 @@ function mcRecalc() {
       document.getElementById(id + 'Amt').textContent = v != null && pct ? '= ' + mcInr(amt) : '';
       return amt;
     };
-    const overhead = part('mcOverhead', total);
-    const beforeProfit = mcR2(total + overhead);
-    const profit = part('mcProfit', beforeProfit);
     document.getElementById('mcBTotal').value = any ? mcInr(total) : '';
-    document.getElementById('mcBeforeProfit').value = any ? mcInr(beforeProfit) : '';
-    document.getElementById('mcSelling').value = any ? mcInr(mcR2(beforeProfit + profit)) : '';
+    let middle, selling;
+    if (mcVendor()) {
+      const profit = part('mcProfit', total);
+      middle = mcR2(total + profit);
+      const overhead = part('mcOverhead', middle);
+      selling = mcR2(middle + overhead);
+    } else {
+      // One on top of the other: overhead on the total, profit on the total with
+      // its overhead (200 + 10% = 220, + 15% = 253).
+      const overhead = part('mcOverhead', total);
+      middle = mcR2(total + overhead);
+      const profit = part('mcProfit', middle);
+      selling = mcR2(middle + profit);
+    }
+    document.getElementById('mcBeforeProfit').value = any ? mcInr(middle) : '';
+    document.getElementById('mcSelling').value = any ? mcInr(selling) : '';
   }
 }
 
@@ -13194,22 +13212,31 @@ async function mcOpen(id, copy) {
   document.getElementById('mcLines').innerHTML = '';
   document.getElementById('mcMeta').textContent = '';
   const bun = mcBunai();
-  const brand = bun ? 'Bunai' : 'Mulmul';
-  // Bunai's sheet: Particular / Fabric / Quantity / Rate / Amount, no UOM,
-  // vendor or notes; and a selling price under the total.
-  document.getElementById('mcModal').classList.toggle('mc-bunai', bun);
-  document.getElementById('mcThComp').textContent = bun ? 'Particular' : 'Cost component';
-  document.getElementById('mcThMat').textContent = bun ? 'Fabric' : 'Material / particular';
-  document.getElementById('mcTotalLabel').colSpan = bun ? 4 : 5;
-  document.getElementById('mcTotalLabel').textContent = bun ? 'Total' : 'Internal costing';
-  document.getElementById('mcTotalTail').colSpan = bun ? 1 : 3;
-  document.getElementById('mcHint').textContent = bun
+  const ven = mcVendor();
+  const summary = bun || ven;
+  const brand = bun ? 'Bunai' : ven ? 'Vendor' : 'Mulmul';
+  // Bunai's sheet (and Vendor's, laid out the same way): Particular / Fabric /
+  // Quantity / Rate / Amount, no UOM, vendor or notes; and a selling price
+  // under the total.
+  document.getElementById('mcModal').classList.toggle('mc-bunai', summary);
+  document.getElementById('mcThComp').textContent = summary ? 'Particular' : 'Cost component';
+  document.getElementById('mcThMat').textContent = summary ? 'Fabric' : 'Material / particular';
+  document.getElementById('mcTotalLabel').colSpan = summary ? 4 : 5;
+  document.getElementById('mcTotalLabel').textContent = summary ? 'Total' : 'Internal costing';
+  document.getElementById('mcTotalTail').colSpan = summary ? 1 : 3;
+  document.getElementById('mcHint').textContent = summary
     ? 'Amount is Quantity × Rate. Use + beside a particular to add another line of it; lines left empty are not saved.'
     : 'One line per cost component. Amount is Quantity × Rate; lines left empty are not saved.';
-  document.getElementById('mcBunSum').style.display = bun ? '' : 'none';
-  document.getElementById('mcMulSum').style.display = bun ? 'none' : 'grid';
+  document.getElementById('mcBunSum').style.display = summary ? '' : 'none';
+  document.getElementById('mcMulSum').style.display = summary ? 'none' : 'grid';
+  // Vendor works the sheet the other way round - profit first, then overhead -
+  // so the running-subtotal field between them is relabelled to match.
+  document.getElementById('mcBeforeProfitLabel').textContent = ven ? 'Total before overhead (₹)' : 'Total before profit (₹)';
+  document.getElementById('mcBeforeProfitNote').textContent = ven
+    ? 'Total + profit. The overhead is worked on this.'
+    : 'Total + overhead. The profit is worked on this.';
   document.getElementById('mcTitle').textContent = !p ? 'Add ' + brand + ' product cost' : copy ? 'New product, copied from ' + p.sku : p.sku + ' · ' + brand + ' product cost';
-  document.getElementById('mcSku').placeholder = bun ? 'e.g. BUNA-2972' : 'e.g. MUL-1001';
+  document.getElementById('mcSku').placeholder = bun ? 'e.g. BUNA-2972' : ven ? 'e.g. VEN-1001' : 'e.g. MUL-1001';
   document.getElementById('mcVendorCost').value = p && p.vendor_cost != null ? p.vendor_cost : '';
   document.getElementById('mcFinalCost').value = p && p.final_cost != null ? p.final_cost : '';
   document.getElementById('mcOverhead').value = p && p.overhead != null ? p.overhead : '';
@@ -13227,7 +13254,7 @@ async function mcOpen(id, copy) {
   const saved = p ? p.lines.slice() : [];
   mcFixed().forEach(c => {
     const mine = saved.filter(l => l.component === c);
-    if (!bun) mine.splice(1);
+    if (!summary) mine.splice(1);
     mine.forEach(l => saved.splice(saved.indexOf(l), 1));
     (mine.length ? mine : [{ component: c }]).forEach((l, k) => mcAddLine(l, k > 0));
   });
@@ -13235,9 +13262,9 @@ async function mcOpen(id, copy) {
   const rest = saved;
   (rest.length ? rest : [{ component: 'Other' }]).forEach(l => mcAddLine(l));
   if (p && !copy && p.updated) document.getElementById('mcMeta').textContent = 'Last updated ' + p.updated + (p.updated_by_name ? ' by ' + p.updated_by_name : '');
-  // A saved Bunai product can be downloaded as it was last saved.
+  // A saved Bunai or Vendor product can be downloaded as it was last saved.
   const dl = document.getElementById('mcDlBtn');
-  const canDl = !!(p && !copy && mcBunai());
+  const canDl = !!(p && !copy && mcHasSummary());
   dl.style.display = canDl ? '' : 'none';
   dl.onclick = canDl ? () => mcDownload(p.id, dl) : null;
   document.getElementById('mcModal').classList.add('open');
@@ -13261,7 +13288,7 @@ async function mcSave(btn) {
   const v = (id) => document.getElementById(id).value.trim();
   const body = { brand: MC_BRAND, sku: v('mcSku'), category: v('mcCategory'),
     vendor_cost: v('mcVendorCost'), final_cost: v('mcFinalCost'), lines };
-  if (mcBunai()) Object.assign(body, {
+  if (mcHasSummary()) Object.assign(body, {
     overhead: v('mcOverhead'), overhead_type: v('mcOverheadType'), profit: v('mcProfit'), profit_type: v('mcProfitType'),
     image_url: v('mcImage'),
   });
@@ -13332,17 +13359,34 @@ function mcSheetHtml(p, photo) {
       + '<td class="mcp-amt">' + mcInr(a) + '</td></tr>';
   }).join('');
   total = mcR2(total);
-  // Overhead on the total, profit on the total with its overhead - as the form works it.
+  const ven = p.brand === 'vendor';
+  // Overhead on the total, profit on the total with its overhead - as Bunai's
+  // form works it. Vendor's is the same sheet the other way round: profit
+  // first, then overhead on top of that.
   const part = (v, t, base) => (v == null ? 0 : mcR2(t === 'pct' ? base * v / 100 : v));
-  const overhead = part(p.overhead, p.overhead_type, total);
-  const before = mcR2(total + overhead);
-  const profit = part(p.profit, p.profit_type, before);
   const sign = (t) => (t === 'amt' ? '₹' : '%');
   const withType = (v, t, amt) => '<div style="display:flex;gap:6px">' + box(v == null ? '' : v, { css: 'flex:1' })
     + box(sign(t), { css: 'width:60px;text-align:center' }) + '</div>'
     + (v != null && t === 'pct' ? '<div class="mcp-note">= ' + mcInr(amt) + '</div>' : '');
+  let middle, selling;
+  if (ven) {
+    const profit = part(p.profit, p.profit_type, total);
+    middle = mcR2(total + profit);
+    selling = mcR2(middle + part(p.overhead, p.overhead_type, middle));
+  } else {
+    const overhead = part(p.overhead, p.overhead_type, total);
+    middle = mcR2(total + overhead);
+    selling = mcR2(middle + part(p.profit, p.profit_type, middle));
+  }
+  // The field positions stay put either way (Overhead box, then Profit box) -
+  // only the figures and the running-subtotal's label change - so the sheet
+  // reads the same as the on-screen form, which does not swap box positions.
+  const overheadField = field('Overhead', withType(p.overhead, p.overhead_type,
+    ven ? part(p.overhead, p.overhead_type, middle) : part(p.overhead, p.overhead_type, total)));
+  const profitField = field('Profit', withType(p.profit, p.profit_type,
+    ven ? part(p.profit, p.profit_type, total) : part(p.profit, p.profit_type, middle)));
   return '<div class="mcp">'
-    + '<div class="mcp-title">' + e(p.sku) + ' · Bunai product cost</div>'
+    + '<div class="mcp-title">' + e(p.sku) + ' · ' + (ven ? 'Vendor' : 'Bunai') + ' product cost</div>'
     + '<div class="mcp-grid2">' + field('SKU', box(p.sku)) + field('Category', box(p.category || '')) + '</div>'
     + '<table class="mcp-table"><thead><tr><th style="width:190px">Particular</th><th>Fabric</th>'
     + '<th style="width:100px;text-align:right">Quantity</th><th style="width:110px;text-align:right">Rate (₹)</th>'
@@ -13350,10 +13394,11 @@ function mcSheetHtml(p, photo) {
     + '<tfoot><tr><td colspan="4" style="text-align:right;font-weight:700">Total</td><td class="mcp-amt" style="font-size:15px;font-weight:800">' + (any ? mcInr(total) : '—') + '</td></tr></tfoot></table>'
     + '<div class="mcp-grid3">'
     + field('Total (₹)', box(any ? mcInr(total) : '', { ro: 1, css: 'font-weight:700' }))
-    + field('Overhead', withType(p.overhead, p.overhead_type, overhead))
-    + field('Total before profit (₹)', box(any ? mcInr(before) : '', { ro: 1, css: 'font-weight:700' }), 'Total + overhead. The profit is worked on this.')
-    + field('Profit', withType(p.profit, p.profit_type, profit))
-    + field('Internal Price (₹)', box(any ? mcInr(mcR2(before + profit)) : '', { ro: 1, css: 'font-weight:800;color:var(--brand-deep)' }))
+    + overheadField
+    + field(ven ? 'Total before overhead (₹)' : 'Total before profit (₹)', box(any ? mcInr(middle) : '', { ro: 1, css: 'font-weight:700' }),
+        ven ? 'Total + profit. The overhead is worked on this.' : 'Total + overhead. The profit is worked on this.')
+    + profitField
+    + field('Internal Price (₹)', box(any ? mcInr(selling) : '', { ro: 1, css: 'font-weight:800;color:var(--brand-deep)' }))
     + field('Image', photo ? '<img src="' + photo + '" alt="" style="max-width:100%;max-height:220px;border:1px solid var(--border);border-radius:8px;object-fit:contain"/>' : '<div class="mcp-note">No photo</div>')
     + '</div>'
     + (p.updated ? '<div class="mcp-note" style="margin-top:10px">Last updated ' + e(p.updated) + (p.updated_by_name ? ' by ' + e(p.updated_by_name) : '') + '</div>' : '')

@@ -57,6 +57,7 @@ const GRANTABLE_PAGES = [
   { key: 'attendance', label: 'Attendance' },
   { key: 'mulmulcost', label: 'Mulmul Product Cost' },
   { key: 'bunaicost', label: 'Bunai Product Cost' },
+  { key: 'vendorcost', label: 'Vendor Product Cost' },
   { key: 'contentcal', label: 'Content Calendar' },
   { key: 'ims', label: 'IMS' },
   { key: 'mis', label: 'MIS Report' },

@@ -192,6 +192,10 @@
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3v-6m-3 6v-1m6-9a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5a2 2 0 012-2h2a2 2 0 012 2v0a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
       <span class="nav-label-text">Bunai Product Cost</span>
     </div>
+    <div class="nav-item" id="nav-vendorcost" style="display:none" onclick="navigate('vendorcost',this)">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3v-6m-3 6v-1m6-9a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5a2 2 0 012-2h2a2 2 0 012 2v0a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      <span class="nav-label-text">Vendor Product Cost</span>
+    </div>
     <div class="nav-item" id="nav-shipments" style="display:none" onclick="navigate('shipments',this)">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0zM3 5h11v12H3zM14 9h3l3 3v5h-6z"/></svg>
       <span class="nav-label-text">Shipments</span>
@@ -2579,9 +2583,9 @@
           <div style="display:flex;gap:6px"><input type="text" id="mcOverhead" inputmode="decimal" oninput="mcRecalc()" style="flex:1"/>
             <select id="mcOverheadType" onchange="mcRecalc()" style="width:68px"><option value="pct">%</option><option value="amt">&#8377;</option></select></div>
           <div id="mcOverheadAmt" style="font-size:11.5px;color:var(--faint);margin-top:4px"></div></div>
-        <div class="form-group"><label>Total before profit (&#8377;)</label>
+        <div class="form-group"><label id="mcBeforeProfitLabel">Total before profit (&#8377;)</label>
           <input type="text" id="mcBeforeProfit" readonly style="background:#f1f5f9;font-weight:700"/>
-          <div style="font-size:11.5px;color:var(--faint);margin-top:4px">Total + overhead. The profit is worked on this.</div></div>
+          <div id="mcBeforeProfitNote" style="font-size:11.5px;color:var(--faint);margin-top:4px">Total + overhead. The profit is worked on this.</div></div>
         <div class="form-group"><label>Profit</label>
           <div style="display:flex;gap:6px"><input type="text" id="mcProfit" inputmode="decimal" oninput="mcRecalc()" style="flex:1"/>
             <select id="mcProfitType" onchange="mcRecalc()" style="width:68px"><option value="pct">%</option><option value="amt">&#8377;</option></select></div>
