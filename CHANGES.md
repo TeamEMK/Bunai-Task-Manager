@@ -25,6 +25,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 - Status: done | in progress | blocked
 -->
 
+### 2026-12-15 — Vendor PO header: Bunai's own GSTIN and CIN
+- Type: chore
+- What: `backend/src/services/vendorPoPdf.js` already prints Bunai's own GSTIN and CIN in the PO header from env vars `BUNAI_GSTIN`/`BUNAI_CIN` if set (code needed no change) — they just weren't set anywhere yet. Documented both as optional vars in `.env.example` and filled the real values into local `.env` for testing, using the numbers Pooja shared (GSTIN 08AAOCB2100K1ZT, CIN U13921RJ2025PTC109683).
+- Why: Pooja sent Bunai's GSTIN/CIN in response to our earlier request for the Vendor PO header.
+- Files: `.env.example` (new optional section, pushed), local `.env` (not pushed — gitignored)
+- DB/API impact: none.
+- Risks: none — purely additive env vars with no code change; blank still means the line is skipped, same as before.
+- How to test: Verified locally — created a test vendor, a test PO, downloaded its PDF, and confirmed the header now shows "CIN: U13921RJ2025PTC109683" and "GSTIN: 08AAOCB2100K1ZT". Deleted the test vendor/PO afterward.
+- Status: done — production still needs `BUNAI_GSTIN`/`BUNAI_CIN` added in Vercel's project settings (Environment Variables) and a redeploy; told the user how, not done by me since it's a production dashboard change.
+
 ### 2026-12-15 — Challans & GRN list: new "All" tab, every challan and GRN together
 - Type: feature
 - What: Added an "All" tab (now first/default-ordered in the tab strip, before Pending QC) to the Challans & GRN list showing every challan and GRN ever made - pending or done - in one list, sorted by the vendor's company name so the same vendor's entries sit together. Adds a Receiver column (who made it, from `created_by_name`) and a Status column (Pending QC / Done); actions per row match whichever stage it's actually in (Do QC → GRN for a pending challan, GRN PDF/Challan/Edit for a done one). The other tabs (Pending QC, GRNs, Accepted, Rejected, Damaged) are unchanged.
