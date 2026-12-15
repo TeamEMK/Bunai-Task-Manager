@@ -10636,7 +10636,9 @@ async function grnOpen(id, mode) {
   el('grnNote').value = g ? (g.note || '') : '';
   el('grnVChallan').value = g ? (g.vendor_challan_no || '') : '';
   el('grnVInvoice').value = g ? (g.vendor_invoice_no || '') : '';
-  el('grnColour').value = g ? (g.colour || '') : '';
+  // Whoever receives the goods: the signed-in user, always - set once, on the
+  // first save, and never changed by a later edit (even by someone else).
+  el('grnReceiver').value = g ? (g.created_by_name || '') : ((ME && ME.name) || '');
   el('grnStyleQ').value = '';
   el('grnErr').style.display = 'none';
   el('grnLines').innerHTML = '';
@@ -10655,7 +10657,7 @@ async function grnSave(btn) {
     .filter(l => l.sku || l.received_qty || l.rejected_qty || l.damaged_qty);
   if (!v('grnReceive')) return show('Pick the date the goods were received.');
   if (!lines.length) return show('Add at least one SKU with a received quantity.');
-  const body = { vendor_id: v('grnVendor'), receive_date: v('grnReceive'), inward_date: m === 'challan' ? '' : v('grnInward'), note: v('grnNote'), vendor_challan_no: v('grnVChallan'), vendor_invoice_no: v('grnVInvoice'), colour: v('grnColour'), lines };
+  const body = { vendor_id: v('grnVendor'), receive_date: v('grnReceive'), inward_date: m === 'challan' ? '' : v('grnInward'), note: v('grnNote'), vendor_challan_no: v('grnVChallan'), vendor_invoice_no: v('grnVInvoice'), lines };
   if (m === 'challan' && !id) body.stage = 'challan';
   if (m === 'qc') { body.qc_done = true; body.qc_date = v('grnQcDate'); }
   const done = hrmBusy(btn, 'Saving…');
