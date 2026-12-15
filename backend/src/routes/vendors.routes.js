@@ -13,9 +13,21 @@ const express = require('express');
 const { db } = require('../db/pool');
 const { requireAuth, requireAdmin, requirePage } = require('../middleware/auth');
 const { asyncRoute, httpError } = require('../middleware/errors');
+const { changesOf, logChange, historyRows } = require('../services/editHistory');
 
 const router = express.Router();
 const PAGE = requirePage('vendors');
+
+// ── Edit history ("History" button) ──────────────────
+// The styles list is its own JSON blob, left out here - a style added or
+// removed is noise next to the vendor's own details changing.
+const LOG_COLS = ['vendor_name', 'company', 'gstin', 'address', 'phone'];
+const LOG_LABELS = { vendor_name: 'Vendor name', company: 'Company', gstin: 'GSTIN', address: 'Address', phone: 'Phone' };
+
+async function whoAmI(req) {
+  const me = await db.one('SELECT name FROM users WHERE id = ?', [req.session.userId]).catch(() => null);
+  return (me && me.name) || req.session.name || '';
+}
 
 const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
@@ -58,17 +70,22 @@ router.post('/vendors', requireAuth, PAGE, asyncRoute(async (req, res) => {
     `INSERT INTO vendor_book (vendor_name, company, gstin, address, phone, styles, created_by, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
     [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, req.session.userId]);
+  await logChange('vendor_book_log', 'vendor_id', ins.insertId, 'added', null, req.session.userId, await whoAmI(req));
   res.json({ id: ins.insertId });
 }));
 
 router.put('/vendors/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const existing = await db.one(`SELECT ${LOG_COLS.join(', ')} FROM vendor_book WHERE id = ?`, [id]);
+  if (!existing) throw httpError(404, 'That vendor no longer exists.');
   const d = fromBody(req.body || {});
   if (!d.vendor_name) throw httpError(400, 'The vendor name is required');
+  const changes = changesOf(LOG_COLS, LOG_LABELS, [], existing, d);
   const [r] = await db.query(
     `UPDATE vendor_book SET vendor_name=?, company=?, gstin=?, address=?, phone=?, styles=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
     [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, id]);
   if (!r.affectedRows) throw httpError(404, 'That vendor no longer exists.');
+  if (changes.length) await logChange('vendor_book_log', 'vendor_id', id, 'edited', changes, req.session.userId, await whoAmI(req));
   res.json({ success: true });
 }));
 
@@ -76,7 +93,12 @@ router.delete('/vendors/:id', requireAuth, requireAdmin, asyncRoute(async (req, 
   const id = parseInt(req.params.id, 10);
   await db.query('DELETE FROM vendor_calls WHERE vendor_id=?', [id]);
   await db.query('DELETE FROM vendor_book WHERE id=?', [id]);
+  await logChange('vendor_book_log', 'vendor_id', id, 'deleted', null, req.session.userId, await whoAmI(req));
   res.json({ success: true });
+}));
+
+router.get('/vendors/:id/history', requireAuth, PAGE, asyncRoute(async (req, res) => {
+  res.json({ rows: await historyRows('vendor_book_log', 'vendor_id', parseInt(req.params.id, 10)) });
 }));
 
 // ── calls ─────────────────────────────────────────────

@@ -408,6 +408,11 @@ tbody tr:last-child td{border-bottom:none;}
 ══════════════════════════════════════ */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:none;align-items:center;justify-content:center;}
 .modal-overlay.open{display:flex;}
+/* showHistory() opens #genHistModal from inside another already-open modal
+   (Product Cost, Vendor PO, Vendor Name, GRN/Challan) - equal z-index would
+   leave the stacking order to DOM position, and the parent modal happens to
+   come later in the markup, so it would paint on top and swallow every click. */
+#genHistModal{z-index:1001;}
 .modal{background:var(--card);border-radius:var(--radius-lg);padding:24px;width:480px;max-width:95vw;max-height:92vh;overflow-y:auto;box-shadow:var(--shadow-lg);border:1px solid var(--border);position:relative;}
 
 /* ── Dialog close (×) ──

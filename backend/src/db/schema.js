@@ -1340,6 +1340,47 @@ const TABLES = [
       at          DATETIME NOT NULL,
       KEY idx_ssl_sample (sample_id, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
 
+  // Same shape and purpose as sample_style_log above, reused (via
+  // backend/src/services/editHistory.js) for every other "History" button:
+  // Product Cost (Mulmul/Bunai/Vendor, sharing mulmul_costs), Vendor PO,
+  // Vendor Name, and Receiving (challan/GRN).
+  ['mulmul_cost_log', `CREATE TABLE mulmul_cost_log (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      cost_id     INT NOT NULL,
+      action      VARCHAR(10) NOT NULL DEFAULT 'edited',
+      changes     TEXT NULL,
+      user_id     INT NULL,
+      user_name   VARCHAR(120) NOT NULL DEFAULT '',
+      at          DATETIME NOT NULL,
+      KEY idx_mcl_cost (cost_id, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  ['vendor_po_log', `CREATE TABLE vendor_po_log (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      po_id       INT NOT NULL,
+      action      VARCHAR(10) NOT NULL DEFAULT 'edited',
+      changes     TEXT NULL,
+      user_id     INT NULL,
+      user_name   VARCHAR(120) NOT NULL DEFAULT '',
+      at          DATETIME NOT NULL,
+      KEY idx_vpl_po (po_id, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  ['vendor_book_log', `CREATE TABLE vendor_book_log (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      vendor_id   INT NOT NULL,
+      action      VARCHAR(10) NOT NULL DEFAULT 'edited',
+      changes     TEXT NULL,
+      user_id     INT NULL,
+      user_name   VARCHAR(120) NOT NULL DEFAULT '',
+      at          DATETIME NOT NULL,
+      KEY idx_vbl_vendor (vendor_id, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  ['grn_log', `CREATE TABLE grn_log (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      grn_id      INT NOT NULL,
+      action      VARCHAR(10) NOT NULL DEFAULT 'edited',
+      changes     TEXT NULL,
+      user_id     INT NULL,
+      user_name   VARCHAR(120) NOT NULL DEFAULT '',
+      at          DATETIME NOT NULL,
+      KEY idx_gl_grn (grn_id, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+
   // The live sync's own log. The history import does not write here — it runs
   // by hand, once, and says what it did on the console.
   ['sfy_order_sync_log', `CREATE TABLE sfy_order_sync_log (

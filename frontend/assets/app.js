@@ -10730,6 +10730,9 @@ async function grnOpen(id, mode) {
   // first save, and never changed by a later edit (even by someone else).
   el('grnReceiver').value = g ? (g.created_by_name || '') : ((ME && ME.name) || '');
   el('grnStyleQ').value = '';
+  el('grnMeta').innerHTML = g
+    ? '<a href="#" onclick="showHistory(\'/api/ageing/grns/' + g.id + '/history\',\'' + dtEscape(g.grn_no || g.challan_no || '').replace(/'/g, '') + '\');return false" style="color:var(--brand-deep)">See history</a>'
+    : '';
   el('grnErr').style.display = 'none';
   el('grnLines').innerHTML = '';
   (g && g.lines.length ? g.lines : [{}]).forEach(l => grnAddLine(l));
@@ -11072,8 +11075,9 @@ async function vpoOpen(id) {
     if (p.error) return showToast('⚠️ ' + p.error, 'error');
   }
   document.getElementById('vpoModalTitle').textContent = p ? 'PO ' + p.po_no : 'New PO';
-  document.getElementById('vpoMeta').textContent = p
-    ? 'Made by ' + (p.created_by_name || '—') + (p.updated ? ' · last saved ' + p.updated + (p.updated_by_name ? ' by ' + p.updated_by_name : '') : '')
+  document.getElementById('vpoMeta').innerHTML = p
+    ? 'Made by ' + dtEscape(p.created_by_name || '—') + (p.updated ? ' · last saved ' + dtEscape(p.updated) + (p.updated_by_name ? ' by ' + dtEscape(p.updated_by_name) : '') : '')
+      + ' · <a href="#" onclick="showHistory(\'/api/vendor-pos/' + p.id + '/history\',\'' + dtEscape(p.po_no).replace(/'/g, '') + '\');return false" style="color:var(--brand-deep)">See history</a>'
     : 'The date is today unless you change it. The PO number is given on save.';
   document.getElementById('vpoEditId').value = p ? p.id : '';
   const dl = document.getElementById('vpoDlBtn');
@@ -11258,6 +11262,9 @@ function vbOpen(idx) {
   document.getElementById('vbPhone').value = v ? v.phone : '';
   document.getElementById('vbStyleQty').value = v ? v.styles.length : '';
   vbStyleQty(v ? v.styles : []);
+  document.getElementById('vbMeta').innerHTML = v
+    ? '<a href="#" onclick="showHistory(\'/api/vendors/' + v.id + '/history\',\'' + dtEscape(v.vendor_name).replace(/'/g, '') + '\');return false" style="color:var(--brand-deep)">See history</a>'
+    : '';
   document.getElementById('vbErr').style.display = 'none';
   document.getElementById('vbModal').classList.add('open');
 }
@@ -13372,7 +13379,8 @@ async function mcOpen(id, copy) {
   // Whatever is left is Other lines, kept under the names they were saved with.
   const rest = saved;
   (rest.length ? rest : [{ component: 'Other' }]).forEach(l => mcAddLine(l));
-  if (p && !copy && p.updated) document.getElementById('mcMeta').textContent = 'Last updated ' + p.updated + (p.updated_by_name ? ' by ' + p.updated_by_name : '');
+  if (p && !copy) document.getElementById('mcMeta').innerHTML = (p.updated ? 'Last updated ' + dtEscape(p.updated) + (p.updated_by_name ? ' by ' + dtEscape(p.updated_by_name) : '') + ' · ' : '')
+    + '<a href="#" onclick="showHistory(\'/api/mulmul-costs/' + p.id + '/history\',\'' + dtEscape(p.sku).replace(/'/g, '') + '\');return false" style="color:var(--brand-deep)">See history</a>';
   // A saved Bunai or Vendor product can be downloaded as it was last saved.
   const dl = document.getElementById('mcDlBtn');
   const canDl = !!(p && !copy && mcHasSummary());
@@ -14640,6 +14648,35 @@ async function sampleHistory(id) {
     + '</div>').join('')
     : '<div class="empty">No changes recorded yet. The history starts from today - edits made before it were not written down'
       + (r && r.updated ? ' (last saved ' + dtEscape(r.updated) + ')' : '') + '.</div>';
+}
+
+// ══════════════════════════════════════════════════════
+// Shared "who changed what, when" dialog - the same button Sample Style MIS
+// has, reused by Product Cost, Vendor PO, Vendor Name and GRN/Challan rather
+// than one copy each. apiPath is the entity's own GET .../:id/history route;
+// title is what shows after "History · " (a SKU, a PO number, a name...).
+// ══════════════════════════════════════════════════════
+let _genHistSeq = 0;
+async function showHistory(apiPath, title) {
+  const seq = ++_genHistSeq;
+  const body = document.getElementById('genHistBody');
+  document.getElementById('genHistTitle').textContent = 'History' + (title ? ' · ' + title : '');
+  body.innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('genHistModal').classList.add('open');
+  let d;
+  try { d = await api(apiPath); } catch (e) { d = { error: e.message || 'error' }; }
+  if (seq !== _genHistSeq) return;
+  if (d.error) { body.innerHTML = '<div class="empty">Could not load — ' + dtEscape(d.error) + '</div>'; return; }
+  const val = (v) => v ? dtEscape(v) : '<span style="color:var(--faint)">blank</span>';
+  const what = { added: 'Added', edited: 'Edited', deleted: 'Deleted' };
+  body.innerHTML = d.rows.length ? d.rows.map(h =>
+    '<div style="padding:10px 0;border-bottom:1px solid var(--border)">'
+    + '<div style="font-size:13px"><b>' + dtEscape(h.by || 'Someone') + '</b> · ' + (what[h.action] || dtEscape(h.action))
+    + '<span style="float:right;font-size:12px;color:var(--muted-foreground)">' + dtEscape(h.at) + '</span></div>'
+    + (h.changes.length ? '<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.7">'
+      + h.changes.map(c => '<li><b>' + dtEscape(c.label) + ':</b> ' + val(c.from) + ' → ' + val(c.to) + '</li>').join('') + '</ul>' : '')
+    + '</div>').join('')
+    : '<div class="empty">No changes recorded yet - the history starts from today.</div>';
 }
 
 // -- Sample photo: pick from the device, shrink in the browser, store as a link --

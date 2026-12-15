@@ -24,9 +24,19 @@ const { db } = require('../db/pool');
 const { requireAuth, requireAdmin, requirePage } = require('../middleware/auth');
 const { asyncRoute, httpError } = require('../middleware/errors');
 const skuGroup = require('../services/skuGroup');
+const { changesOf, logChange, historyRows } = require('../services/editHistory');
 
 const router = express.Router();
 const PAGE = requirePage('ageing');
+
+// ── Edit history ("History" button) - the challan/GRN's own header fields.
+// What came in per SKU (grn_lines) is not diffed line by line, same as every
+// other list with this button.
+const GRN_LOG_COLS = ['vendor_id', 'receive_date', 'inward_date', 'note', 'vendor_challan_no', 'vendor_invoice_no', 'colour', 'qc_status'];
+const GRN_LOG_LABELS = {
+  vendor_id: 'Vendor', receive_date: 'Received on', inward_date: 'Inward date', note: 'Note',
+  vendor_challan_no: "Vendor's challan no.", vendor_invoice_no: 'Vendor invoice no.', colour: 'Colour', qc_status: 'Status',
+};
 
 const HIDDEN_WH = 'MYNTRA_GUJRAT';   // no longer worked on, holds no stock
 const BUCKETS = [
@@ -506,23 +516,35 @@ router.post('/ageing/grns', requireAuth, PAGE, asyncRoute(async (req, res) => {
   if (stage === 'challan') await db.query('UPDATE grns SET challan_no = ? WHERE id = ?', ['CH-' + String(ins.insertId).padStart(4, '0'), ins.insertId]);
   await writeGrnLines(ins.insertId, g.lines);
   await syncBatches(ins.insertId);
+  await logChange('grn_log', 'grn_id', ins.insertId, 'added', null, req.session.userId, name);
   res.json({ id: ins.insertId, grn_no: no, challan_no: stage === 'challan' ? 'CH-' + String(ins.insertId).padStart(4, '0') : '' });
 }));
 
 router.put('/ageing/grns/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const cur = await db.one('SELECT id, qc_status, grn_no FROM grns WHERE id = ?', [id]);
+  // receive_date/inward_date come back as JS Date objects unless formatted -
+  // compared or shown raw they'd read as "Tue Dec 15 2026 00:00:00 GMT+0530...".
+  const cur = await db.one(
+    `SELECT vendor_id, DATE_FORMAT(receive_date, '%Y-%m-%d') receive_date, DATE_FORMAT(inward_date, '%Y-%m-%d') inward_date,
+            note, vendor_challan_no, vendor_invoice_no, colour, qc_status, vendor_name
+       FROM grns WHERE id = ?`, [id]);
   if (!cur) throw httpError(404, 'That GRN is no longer on the list.');
   const b = req.body || {};
   // A challan stays a challan until its QC is done (qc_done): then it gets its GRN number.
   const finishing = cur.qc_status === 'Pending QC' && b.qc_done === true;
   const stage = cur.qc_status === 'Pending QC' && !finishing ? 'challan' : 'grn';
   const g = await grnFromBody(b, stage);
+  const name = await whoAmI(req);
+  const vendorNameOf = { [cur.vendor_id]: cur.vendor_name, [g.vendor_id]: g.vendor_name };
+  const changes = changesOf(GRN_LOG_COLS, GRN_LOG_LABELS, [], cur,
+    { ...g, qc_status: finishing ? 'Done' : cur.qc_status },
+    (c, v) => (c === 'vendor_id' && v ? vendorNameOf[v] || '#' + v : undefined));
   await db.query('UPDATE grns SET vendor_id=?, vendor_name=?, receive_date=?, inward_date=?, note=?, vendor_challan_no=?, vendor_invoice_no=?, colour=?, updated_at=UTC_TIMESTAMP() WHERE id=?',
     [g.vendor_id, g.vendor_name, g.receive_date, g.inward_date, g.note, g.vendor_challan_no, g.vendor_invoice_no, g.colour, id]);
   if (finishing) {
     await db.query("UPDATE grns SET qc_status = 'Done', qc_date = ?, grn_no = ? WHERE id = ?", [isYmd(b.qc_date) ? b.qc_date : todayIST(), await nextGrnNo(), id]);
   }
+  if (changes.length) await logChange('grn_log', 'grn_id', id, 'edited', changes, req.session.userId, name);
   await writeGrnLines(id, g.lines);
   await syncBatches(id);
   res.json({ success: true, grn_no: (await db.one('SELECT grn_no FROM grns WHERE id = ?', [id])).grn_no });
@@ -544,11 +566,17 @@ router.post('/ageing/grns/:id/inward', requireAuth, PAGE, asyncRoute(async (req,
 router.delete('/ageing/grns/:id', requireAuth, PAGE, requireAdmin, asyncRoute(async (req, res) => {
   bust();
   const id = parseInt(req.params.id, 10);
+  const name = await whoAmI(req);
   await db.query('DELETE FROM stock_batches WHERE grn_id = ?', [id]);
   await db.query('DELETE FROM grn_lines WHERE grn_id = ?', [id]);
   await db.query('DELETE FROM grns WHERE id = ?', [id]);
+  await logChange('grn_log', 'grn_id', id, 'deleted', null, req.session.userId, name);
   bust();
   res.json({ success: true });
+}));
+
+router.get('/ageing/grns/:id/history', requireAuth, PAGE, asyncRoute(async (req, res) => {
+  res.json({ rows: await historyRows('grn_log', 'grn_id', parseInt(req.params.id, 10)) });
 }));
 
 // ── Inward batches ────────────────────────────────────

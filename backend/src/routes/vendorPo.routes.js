@@ -16,9 +16,18 @@ const { asyncRoute, httpError } = require('../middleware/errors');
 const vendorPoPdf = require('../services/vendorPoPdf');
 const multer = require('multer');
 const google = require('../services/google');
+const { changesOf, logChange, historyRows } = require('../services/editHistory');
 
 const router = express.Router();
 const PAGE = requirePage('vendorpo');
+
+// ── Edit history ("History" button) ──────────────────
+const LOG_COLS = ['vendor_id', 'po_date', 'valid_from', 'valid_upto', 'merchandiser', 'notes', 'gst_rate'];
+const LOG_LABELS = {
+  vendor_id: 'Vendor', po_date: 'PO date', valid_from: 'Valid from', valid_upto: 'Valid upto',
+  merchandiser: 'Merchandiser', notes: 'Notes', gst_rate: 'GST rate',
+};
+const LOG_MONEY = ['gst_rate'];
 
 const UNITS = ['pcs', 'mtr', 'kg', 'set', 'roll', 'dozen'];
 const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
@@ -190,18 +199,30 @@ router.post('/vendor-pos', requireAuth, PAGE, asyncRoute(async (req, res) => {
      p.front_image, p.back_image, p.gst_rate, p.subtotal, p.gst_amount, p.round_off, p.net_amount, req.session.userId, name, name]);
   await db.query('UPDATE vendor_pos SET po_no = ? WHERE id = ?', [poNo(ins.insertId), ins.insertId]);
   await writeLines(ins.insertId, p.lines);
+  await logChange('vendor_po_log', 'po_id', ins.insertId, 'added', null, req.session.userId, name);
   res.json({ id: ins.insertId, po_no: poNo(ins.insertId) });
 }));
 
 router.put('/vendor-pos/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!(await db.one('SELECT id FROM vendor_pos WHERE id = ?', [id]))) throw httpError(404, 'That PO is no longer on the list.');
+  // The three dates come back as JS Date objects unless formatted - compared
+  // or shown raw they'd read as "Tue Dec 15 2026 00:00:00 GMT+0530 (India...)".
+  const existing = await db.one(
+    `SELECT vendor_id, DATE_FORMAT(po_date, '%Y-%m-%d') po_date, DATE_FORMAT(valid_from, '%Y-%m-%d') valid_from,
+            DATE_FORMAT(valid_upto, '%Y-%m-%d') valid_upto, merchandiser, notes, gst_rate, vendor_name
+       FROM vendor_pos WHERE id = ?`, [id]);
+  if (!existing) throw httpError(404, 'That PO is no longer on the list.');
   const p = await fromBody(req.body || {});
+  const name = await whoAmI(req);
+  const vendorNameOf = { [existing.vendor_id]: existing.vendor_name, [p.vendor_id]: p.vendor_name };
+  const changes = changesOf(LOG_COLS, LOG_LABELS, LOG_MONEY, existing, p,
+    (c, v) => (c === 'vendor_id' && v ? vendorNameOf[v] || '#' + v : undefined));
   await db.query(
     `UPDATE vendor_pos SET vendor_id=?, vendor_name=?, vendor_company=?, po_date=?, valid_from=?, valid_upto=?, merchandiser=?, notes=?, total_qty=?, front_image=?, back_image=?,
             gst_rate=?, subtotal=?, gst_amount=?, round_off=?, net_amount=?, updated_by_name=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
     [p.vendor_id, p.vendor_name, p.vendor_company, p.po_date, p.valid_from, p.valid_upto, p.merchandiser, p.notes, p.total_qty,
-     p.front_image, p.back_image, p.gst_rate, p.subtotal, p.gst_amount, p.round_off, p.net_amount, await whoAmI(req), id]);
+     p.front_image, p.back_image, p.gst_rate, p.subtotal, p.gst_amount, p.round_off, p.net_amount, name, id]);
+  if (changes.length) await logChange('vendor_po_log', 'po_id', id, 'edited', changes, req.session.userId, name);
   await writeLines(id, p.lines);
   res.json({ success: true });
 }));
@@ -210,9 +231,15 @@ router.put('/vendor-pos/:id', requireAuth, PAGE, asyncRoute(async (req, res) => 
 // deleting a vendor is.
 router.delete('/vendor-pos/:id', requireAuth, requireAdmin, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const name = await whoAmI(req);
   await db.query('DELETE FROM vendor_po_lines WHERE po_id = ?', [id]);
   await db.query('DELETE FROM vendor_pos WHERE id = ?', [id]);
+  await logChange('vendor_po_log', 'po_id', id, 'deleted', null, req.session.userId, name);
   res.json({ success: true });
+}));
+
+router.get('/vendor-pos/:id/history', requireAuth, PAGE, asyncRoute(async (req, res) => {
+  res.json({ rows: await historyRows('vendor_po_log', 'po_id', parseInt(req.params.id, 10)) });
 }));
 
 module.exports = router;

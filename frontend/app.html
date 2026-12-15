@@ -1939,6 +1939,18 @@
   </div>
 </div>
 
+<!-- ── Shared "who changed what, when" dialog (showHistory()) - Product Cost,
+     Vendor PO, Vendor Name, GRN/Challan all reuse this one. ── -->
+<div class="modal-overlay" id="genHistModal">
+  <div class="modal" style="width:620px;max-width:94vw;max-height:88vh;overflow:auto">
+    <h3 id="genHistTitle">History</h3>
+    <div id="genHistBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('genHistModal')">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="b2bBulkModal">
   <div class="modal" style="width:720px;max-width:94vw;max-height:92vh;overflow:auto">
     <h3>Bulk upload prospects</h3>
@@ -2269,6 +2281,7 @@
       <div class="form-group"><label>Styles qty</label><input type="number" id="vbStyleQty" min="0" max="200" step="1" placeholder="0" oninput="vbStyleQty()"/></div>
     </div>
     <div id="vbStyles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"></div>
+    <div id="vbMeta" style="font-size:11.5px;color:var(--faint);margin-top:10px"></div>
     <div id="vbErr" style="display:none;color:#dc2626;font-size:13px;margin-top:8px"></div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="closeModal('vbModal')">Cancel</button>
@@ -2424,6 +2437,7 @@
       <thead><tr><th style="width:30px">#</th><th style="min-width:200px">SKU</th><th>Product</th><th style="width:90px">Received</th><th class="grn-bad" style="width:90px">Rejected</th><th class="grn-bad" style="width:90px">Damaged</th><th class="grn-bad" style="width:80px;text-align:right">Accepted</th><th style="width:34px"></th></tr></thead>
       <tbody id="grnLines"></tbody></table></div>
     <div style="text-align:right;font-size:14px;margin-top:6px">Received <b id="grnTotRec">0</b><span class="grn-bad"> · Rejected+damaged <b id="grnTotBad">0</b> · <b>Accepted</b> <b id="grnTotIn" style="color:var(--brand-deep)">0</b></span></div>
+    <div id="grnMeta" style="font-size:11.5px;color:var(--faint);margin-top:8px"></div>
     <div id="grnErr" style="display:none;color:#dc2626;font-size:13px;margin-top:8px"></div>
     <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('grnModal')">Cancel</button>
       <button class="btn btn-primary" id="grnSaveBtn" onclick="grnSave(this)">Save GRN</button></div>

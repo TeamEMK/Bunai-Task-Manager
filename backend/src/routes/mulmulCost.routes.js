@@ -27,8 +27,20 @@ const { db } = require('../db/pool');
 const { requireAuth, requirePage } = require('../middleware/auth');
 const { asyncRoute, httpError } = require('../middleware/errors');
 const { setInternalFromCost } = require('./samples.routes');
+const { changesOf, logChange, historyRows } = require('../services/editHistory');
 
 const router = express.Router();
+
+// ── Edit history ("History" button) ──────────────────
+const LOG_COLS = ['sku', 'category', 'vendor_cost', 'final_cost', 'overhead', 'overhead_type',
+  'profit', 'profit_type', 'gst_rate', 'image_url'];
+const LOG_LABELS = {
+  sku: 'SKU', category: 'Category', vendor_cost: 'Vendor costing', final_cost: 'Final costing',
+  overhead: 'Overhead', overhead_type: 'Overhead type', profit: 'Profit', profit_type: 'Profit type',
+  gst_rate: 'GST rate', image_url: 'Photo',
+};
+const LOG_MONEY = ['vendor_cost', 'final_cost', 'overhead', 'profit'];
+const logShow = (c, v) => (c === 'image_url' && v ? 'photo' : undefined);
 
 const BRAND_PAGE = { mulmul: 'mulmulcost', bunai: 'bunaicost', vendor: 'vendorcost' };
 const BRAND_NAME = { mulmul: 'Mulmul', bunai: 'Bunai', vendor: 'Vendor' };
@@ -196,6 +208,10 @@ router.get('/mulmul-costs/:id', requireAuth, byRow, asyncRoute(async (req, res) 
     lines: lines.map(l => ({ ...l, qty: money(l.qty), rate: money(l.rate), amount: money(l.amount) })) });
 }));
 
+router.get('/mulmul-costs/:id/history', requireAuth, byRow, asyncRoute(async (req, res) => {
+  res.json({ rows: await historyRows('mulmul_cost_log', 'cost_id', parseInt(req.params.id, 10)) });
+}));
+
 // The product photo from this site, for the cost sheet the browser turns into a
 // PDF: a picture straight from Drive cannot be drawn into the page's PDF (Drive
 // sends no cross-site permission), one from here can. Drive's thumbnail of the
@@ -249,21 +265,27 @@ router.post('/mulmul-costs', requireAuth, byBody, asyncRoute(async (req, res) =>
     [req.costBrand, p.sku, p.category, p.vendor_cost, p.final_cost, p.overhead, p.overhead_type, p.profit, p.profit_type,
      p.gst_rate, p.image_url, req.session.userId, name]);
   await writeLines(ins.insertId, p.lines);
+  await logChange('mulmul_cost_log', 'cost_id', ins.insertId, 'added', null, req.session.userId, name);
   res.json({ id: ins.insertId, sample: await toSampleInternal(req.costBrand, p, name, req.session.userId) });
 }));
 
 router.put('/mulmul-costs/:id', requireAuth, byRow, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!(await db.one('SELECT id FROM mulmul_costs WHERE id = ?', [id]))) throw httpError(404, 'That product is no longer on the list.');
+  const existing = await db.one(`SELECT ${LOG_COLS.join(', ')} FROM mulmul_costs WHERE id = ?`, [id]);
+  if (!existing) throw httpError(404, 'That product is no longer on the list.');
   const p = fromBody(req.body || {}, req.costBrand);
   const taken = await skuTaken(p.sku, id);
   if (taken) throw httpError(409, taken);
   const name = await whoAmI(req);
+  // The history logs only the fields it tracks changing; "last updated" still
+  // moves on any save, a line-only edit included.
+  const changes = changesOf(LOG_COLS, LOG_LABELS, LOG_MONEY, existing, p, logShow);
   await db.query(
     `UPDATE mulmul_costs SET sku=?, category=?, vendor_cost=?, final_cost=?, overhead=?, overhead_type=?, profit=?, profit_type=?,
             gst_rate=?, image_url=?, updated_by_name=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
     [p.sku, p.category, p.vendor_cost, p.final_cost, p.overhead, p.overhead_type, p.profit, p.profit_type,
      p.gst_rate, p.image_url, name, id]);
+  if (changes.length) await logChange('mulmul_cost_log', 'cost_id', id, 'edited', changes, req.session.userId, name);
   await writeLines(id, p.lines);
   res.json({ success: true, sample: await toSampleInternal(req.costBrand, p, name, req.session.userId) });
 }));
@@ -289,8 +311,10 @@ router.post('/mulmul-costs/image', requireAuth, byQuery, (req, res, next) => {
 
 router.delete('/mulmul-costs/:id', requireAuth, byRow, asyncRoute(async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const name = await whoAmI(req);
   await db.query('DELETE FROM mulmul_cost_lines WHERE cost_id = ?', [id]);
   await db.query('DELETE FROM mulmul_costs WHERE id = ?', [id]);
+  await logChange('mulmul_cost_log', 'cost_id', id, 'deleted', null, req.session.userId, name);
   res.json({ success: true });
 }));
 
