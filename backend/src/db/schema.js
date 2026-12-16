@@ -1492,6 +1492,11 @@ const COLUMNS = [
   ['vendor_po_lines', 'image_url', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER remarks`],
   ['vendor_pos', 'front_image', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER notes`],
   ['vendor_pos', 'back_image', `VARCHAR(1000) NOT NULL DEFAULT '' AFTER front_image`],
+  // The form was simplified (16 Dec 2026): barcode, HSN, design no., qty/set,
+  // MRP and unit dropped from the particulars table, "Particular" relabelled
+  // "Style No.", and a Fabric column added beside it. The dropped columns stay
+  // in the database (an old PO still has them); only new lines go without.
+  ['vendor_po_lines', 'fabric', `VARCHAR(255) NOT NULL DEFAULT '' AFTER particular`],
   // The same details on a prospect, so they are written down before the first order.
   // The content calendar became one per brand; everything before was Bunai's.
   ['content_calendar_months', 'brand', `VARCHAR(20) NOT NULL DEFAULT 'bunai' FIRST`],

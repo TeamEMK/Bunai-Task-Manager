@@ -4,9 +4,9 @@
 // On the company letterhead, in the layout of the purchase order the client gave
 // as the model (10 Dec 2026, a retail chain's PO): the title, then Supplier on
 // the left and Order No. / dates / merchandiser on the right between two rules,
-// then the items table - Barcode, HSN, Colour, Size, Design No., Qty./Set, MRP,
-// Ord. Qty., Rate, Basic Amount - with the Total, the GST, Rounded Off and Net
-// Amount under it, and the Amount in Words.
+// then the items table - Style No., Fabric, Colour, Size, Ord. Qty., Rate,
+// Basic Amount - with the Total, the GST, Rounded Off and Net Amount under
+// it, and the Amount in Words.
 //
 // No terms and conditions for now, by the client's word. A PO from before the
 // prices were added has no rates; it prints its quantities and no money.
@@ -137,16 +137,12 @@ function build(po) {
   const hasImg = (po.lines || []).some(l => l.image_buf);
   const C = [
     ...(hasImg ? [{ key: 'image', label: 'Photo', w: 38, align: 'left' }] : []),
-    { key: 'particular', label: 'Particular', w: hasImg ? 68 : 90, align: 'left' },
-    { key: 'barcode', label: 'Barcode', w: hasImg ? 48 : 52, align: 'left' },
-    { key: 'hsn', label: 'HSN', w: hasImg ? 42 : 44, align: 'left' },
-    { key: 'colour', label: 'Colour', w: 40, align: 'left' },
-    { key: 'size', label: 'Size', w: 34, align: 'left' },
-    { key: 'design_no', label: 'Design No.', w: hasImg ? 54 : 62, align: 'left' },
-    { key: 'qty_per_set', label: 'Qty./Set', w: 30, align: 'right' },
-    { key: 'mrp', label: 'MRP', w: 32, align: 'right' },
-    { key: 'qty', label: 'Ord. Qty.', w: 40, align: 'right' },
-    { key: 'rate', label: 'Rate', w: 32, align: 'right' },
+    { key: 'particular', label: 'Style No.', w: hasImg ? 90 : 110, align: 'left' },
+    { key: 'fabric', label: 'Fabric', w: hasImg ? 90 : 110, align: 'left' },
+    { key: 'colour', label: 'Colour', w: 50, align: 'left' },
+    { key: 'size', label: 'Size', w: 40, align: 'left' },
+    { key: 'qty', label: 'Ord. Qty.', w: 46, align: 'right' },
+    { key: 'rate', label: 'Rate', w: 40, align: 'right' },
   ];
   C.push({ key: 'amount', label: 'Basic Amount', w: W - C.reduce((t, c) => t + c.w, 0), align: 'right' });
   const col = (k) => C.find(c => c.key === k);
@@ -169,8 +165,8 @@ function build(po) {
   (po.lines || []).forEach((l) => {
     const unit = l.unit ? ' ' + l.unit : '';
     const cells = {
-      particular: l.particular || '', barcode: l.barcode, hsn: l.hsn, colour: l.colour, size: l.size, design_no: l.design_no,
-      qty_per_set: qtyText(l.qty_per_set), mrp: moneyText(l.mrp), qty: l.qty == null ? '' : qtyText(l.qty) + unit,
+      particular: l.particular || '', fabric: l.fabric || '', colour: l.colour, size: l.size,
+      qty: l.qty == null ? '' : qtyText(l.qty) + unit,
       rate: moneyText(l.rate), amount: moneyText(l.amount),
     };
     doc.font(FONT).fontSize(FS);
@@ -205,7 +201,7 @@ function build(po) {
   const amtX = col('amount').x, qtyX = col('qty').x;
   const band = (h) => { doc.rect(M, y, W, h).fillColor('#E6E2E2').fill(); };
   band(22);
-  doc.font(BOLD).fontSize(9).fillColor(INK).text('Total', col('design_no').x, y + 6, { width: col('design_no').w + col('qty_per_set').w + col('mrp').w - 6, align: 'right', lineBreak: false });
+  doc.font(BOLD).fontSize(9).fillColor(INK).text('Total', col('size').x, y + 6, { width: col('size').w + 6, align: 'right', lineBreak: false });
   doc.text(qtyText(po.total_qty), qtyX + PAD, y + 6, { width: col('qty').w - PAD * 2, align: 'right', lineBreak: false });
   if (hasMoney) doc.text(moneyText(po.subtotal), amtX + PAD, y + 6, { width: col('amount').w - PAD * 2, align: 'right', lineBreak: false });
   y += 22;

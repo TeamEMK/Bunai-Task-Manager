@@ -10933,75 +10933,13 @@ const vpoBox = (cls, v, max, right, oninput) => '<td><input type="text" class="'
   + (right ? ' inputmode="decimal" style="text-align:right"' : '') + (oninput ? ' oninput="' + oninput + '"' : '')
   + ' value="' + dtEscape(v == null ? '' : String(v)) + '"/></td>';
 
-// A line's photo: a small button, the thumbnail once there is one, and the link kept in a hidden box.
-function vpoPhotoCellHtml(url) {
-  const t = url ? mcThumb(url, 120) : '';
-  return '<input type="hidden" class="vpo-img" value="' + dtEscape(url || '') + '"/>'
-    + '<img class="vpo-thumb" alt="" referrerpolicy="no-referrer"' + (t ? ' src="' + t + '"' : '')
-    + ' style="height:34px;width:34px;object-fit:cover;border-radius:5px;border:1px solid var(--border);vertical-align:middle' + (t ? '' : ';display:none') + '"/> '
-    + '<input type="file" class="vpo-file" accept="image/*" style="display:none" onchange="vpoLinePhoto(this)"/>'
-    + '<button type="button" class="btn btn-sm btn-outline" title="Photo of this item" onclick="this.parentNode.querySelector(\'.vpo-file\').click()">📷</button>';
-}
-
-// A photo to Drive (shrunk in the browser first, as Sampling's are); gives back its link.
-async function vpoUploadPhoto(file) {
-  if (!/^image\//i.test(file.type || '')) throw new Error('That file is not an image.');
-  const { blob, preview } = await sampleShrink(file);
-  const fd = new FormData();
-  fd.append('file', blob, (file.name || 'po').replace(/\.[^.]+$/, '') + '.jpg');
-  const token = localStorage.getItem('authToken');
-  const up = await fetch('/api/vendor-pos/image', { method: 'POST', credentials: 'include', headers: token ? { Authorization: 'Bearer ' + token } : {}, body: fd });
-  let j = {};
-  try { j = await up.json(); } catch (_) { /* a non-JSON error page */ }
-  if (!up.ok || j.error || !j.url) throw new Error(j.error || 'Upload failed (' + up.status + ').');
-  return { url: j.url, preview };
-}
-async function vpoLinePhoto(input) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  const cell = input.closest('td'), btn = cell.querySelector('button');
-  btn.disabled = true; btn.textContent = '…';
-  try {
-    const { url, preview } = await vpoUploadPhoto(file);
-    cell.querySelector('.vpo-img').value = url;
-    const img = cell.querySelector('.vpo-thumb'); img.src = preview; img.style.display = '';
-  } catch (e) { showToast('⚠️ Photo not uploaded: ' + e.message, 'error'); }
-  finally { btn.disabled = false; btn.textContent = '📷'; input.value = ''; }
-}
-// The PO's own front and back photos.
-function vpoShowPhoto(which, url, preview) {
-  const cap = which === 'front' ? 'Front' : 'Back';
-  document.getElementById('vpo' + cap).value = url || '';
-  const img = document.getElementById('vpo' + cap + 'Img');
-  const src = preview || (url ? mcThumb(url, 160) : '');
-  img.style.display = src ? '' : 'none';
-  if (src) img.src = src; else img.removeAttribute('src');
-  document.getElementById('vpo' + cap + 'Clear').style.display = url ? '' : 'none';
-  document.getElementById('vpo' + cap + 'Btn').textContent = url ? 'Replace photo' : 'Upload photo';
-}
-async function vpoPhotoPick(input, which) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  const cap = which === 'front' ? 'Front' : 'Back', btn = document.getElementById('vpo' + cap + 'Btn');
-  btn.disabled = true; btn.textContent = 'Uploading…';
-  try {
-    const { url, preview } = await vpoUploadPhoto(file);
-    vpoShowPhoto(which, url, preview);
-  } catch (e) { showToast('⚠️ Photo not uploaded: ' + e.message, 'error'); vpoShowPhoto(which, document.getElementById('vpo' + cap).value); }
-  finally { btn.disabled = false; input.value = ''; }
-}
-function vpoPhotoClear(which) { vpoShowPhoto(which, ''); }
 
 function vpoLineHtml(l) {
-  const units = (VPO.units || []).map(u => '<option value="' + u + '"' + (l.unit === u ? ' selected' : '') + '>' + u + '</option>').join('');
   return '<tr class="vpo-line">'
     + '<td class="vpo-n" style="color:var(--faint);text-align:center;font-size:12.5px"></td>'
-    + '<td class="vpo-photo" style="white-space:nowrap">' + vpoPhotoCellHtml(l.image_url) + '</td>'
-    + '<td><input type="text" class="vpo-part" maxlength="255" value="' + dtEscape(l.particular || '') + '" placeholder="e.g. Cotton Satin fabric"/></td>'
-    + vpoBox('vpo-bar', l.barcode, 60) + vpoBox('vpo-hsn', l.hsn, 20) + vpoBox('vpo-col', l.colour, 60) + vpoBox('vpo-size', l.size, 40)
-    + vpoBox('vpo-des', l.design_no, 80) + vpoBox('vpo-qps', l.qty_per_set, 12, 1) + vpoBox('vpo-mrp', l.mrp, 12, 1, 'vpoRecalc()')
+    + '<td><input type="text" class="vpo-part" maxlength="255" value="' + dtEscape(l.particular || '') + '" placeholder="e.g. BUNA-IH-106"/></td>'
+    + vpoBox('vpo-fabric', l.fabric, 255) + vpoBox('vpo-col', l.colour, 60) + vpoBox('vpo-size', l.size, 40)
     + '<td><input type="text" class="vpo-qty" inputmode="decimal" value="' + (l.qty == null ? '' : l.qty) + '" oninput="vpoRecalc()" style="text-align:right"/></td>'
-    + '<td><select class="vpo-unit"><option value="">—</option>' + units + '</select></td>'
     + vpoBox('vpo-rate', l.rate, 12, 1, 'vpoRecalc()')
     + '<td class="vpo-amt" style="text-align:right;font-weight:700;white-space:nowrap">—</td>'
     + '<td><input type="text" class="vpo-rem" maxlength="500" value="' + dtEscape(l.remarks || '') + '"/></td>'
@@ -11034,11 +10972,10 @@ function vpoRemoveLine(btn) {
 function vpoRecalc() {
   let total = 0, sub = 0, anyAmt = false;
   document.querySelectorAll('#vpoLines tr').forEach(tr => {
-    const q = tr.querySelector('.vpo-qty'), rt = tr.querySelector('.vpo-rate'), mp = tr.querySelector('.vpo-mrp');
-    const n = vpoNum(q.value), rate = vpoNum(rt.value), mrp = vpoNum(mp.value);
+    const q = tr.querySelector('.vpo-qty'), rt = tr.querySelector('.vpo-rate');
+    const n = vpoNum(q.value), rate = vpoNum(rt.value);
     q.style.borderColor = Number.isNaN(n) ? '#dc2626' : '';
     rt.style.borderColor = Number.isNaN(rate) ? '#dc2626' : '';
-    mp.style.borderColor = Number.isNaN(mrp) ? '#dc2626' : '';
     if (n != null && !Number.isNaN(n)) total += n;
     const a = n != null && rate != null && !Number.isNaN(n) && !Number.isNaN(rate) ? Math.round(n * rate * 100) / 100 : null;
     tr.querySelector('.vpo-amt').textContent = a == null ? '—' : a.toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -11100,8 +11037,6 @@ async function vpoOpen(id) {
   // A new PO starts at 5% GST; a saved one keeps what it was saved with (an older PO had none).
   document.getElementById('vpoGst').value = p ? (p.gst_rate == null ? '' : p.gst_rate) : '5';
   document.getElementById('vpoNotes').value = p ? (p.notes || '') : '';
-  vpoShowPhoto('front', p ? p.front_image : '');
-  vpoShowPhoto('back', p ? p.back_image : '');
   document.getElementById('vpoErr').style.display = 'none';
   const host = document.getElementById('vpoLines');
   host.innerHTML = '';
@@ -11120,16 +11055,12 @@ async function vpoSave(btn) {
   const lines = [...document.querySelectorAll('#vpoLines tr')].map((tr, i) => ({
     n: i + 1,
     particular: tr.querySelector('.vpo-part').value.trim(),
-    barcode: tr.querySelector('.vpo-bar').value.trim(), hsn: tr.querySelector('.vpo-hsn').value.trim(),
+    fabric: tr.querySelector('.vpo-fabric').value.trim(),
     colour: tr.querySelector('.vpo-col').value.trim(), size: tr.querySelector('.vpo-size').value.trim(),
-    design_no: tr.querySelector('.vpo-des').value.trim(), qty_per_set: tr.querySelector('.vpo-qps').value.trim(),
-    mrp: tr.querySelector('.vpo-mrp').value.trim(),
     qty: tr.querySelector('.vpo-qty').value.trim(),
-    unit: tr.querySelector('.vpo-unit').value,
     rate: tr.querySelector('.vpo-rate').value.trim(),
     remarks: tr.querySelector('.vpo-rem').value.trim(),
-    image_url: tr.querySelector('.vpo-img').value,
-  })).filter(l => l.particular || l.qty || l.remarks || l.rate || l.barcode || l.hsn || l.colour || l.size || l.design_no || l.image_url);
+  })).filter(l => l.particular || l.fabric || l.qty || l.remarks || l.rate || l.colour || l.size);
   const body = {
     vendor_id: document.getElementById('vpoVendor').value,
     vendor_company: document.getElementById('vpoCompany').value.trim(),
@@ -11137,18 +11068,17 @@ async function vpoSave(btn) {
     valid_from: document.getElementById('vpoValidFrom').value, valid_upto: document.getElementById('vpoValidUpto').value,
     merchandiser: document.getElementById('vpoMerch').value.trim(),
     gst_rate: document.getElementById('vpoGst').value.trim(),
-    front_image: document.getElementById('vpoFront').value, back_image: document.getElementById('vpoBack').value,
     notes: document.getElementById('vpoNotes').value.trim(),
     lines,
   };
   if (!body.vendor_id) return show('Pick the vendor.');
-  if (!lines.length) return show('Add at least one particular.');
+  if (!lines.length) return show('Add at least one style no.');
   const gstNum = vpoNum(body.gst_rate);
   if (Number.isNaN(gstNum) || (gstNum != null && gstNum > 100)) return show('The GST % is not a valid percent.');
-  const bad = lines.findIndex(l => !l.particular || ['qty', 'qty_per_set', 'mrp', 'rate'].some(k => Number.isNaN(vpoNum(l[k]))));
+  const bad = lines.findIndex(l => !l.particular || ['qty', 'rate'].some(k => Number.isNaN(vpoNum(l[k]))));
   if (bad >= 0) {
     const l = lines[bad];
-    const what = !l.particular ? 'write the particular.' : 'the ' + (['qty', 'qty_per_set', 'mrp', 'rate'].find(k => Number.isNaN(vpoNum(l[k]))).replace('qty_per_set', 'qty per set').replace('qty', 'quantity')) + ' is not a number.';
+    const what = !l.particular ? 'write the style no.' : 'the ' + (['qty', 'rate'].find(k => Number.isNaN(vpoNum(l[k]))).replace('qty', 'quantity')) + ' is not a number.';
     return show('Line ' + l.n + ': ' + what);
   }
   lines.forEach(l => { delete l.n; });

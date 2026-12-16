@@ -2327,26 +2327,11 @@
         <input type="text" id="vpoGst" list="vpoGstList" inputmode="decimal" oninput="vpoRecalc()" placeholder="5"/>
         <datalist id="vpoGstList"><option value="0"/><option value="5"/><option value="12"/><option value="18"/></datalist></div>
     </div>
-    <div class="form-row">
-      <div class="form-group"><label>Front image <span style="color:var(--faint);font-weight:400;font-size:11px">(printed on the PO)</span></label>
-        <input type="hidden" id="vpoFront"/><input type="file" id="vpoFrontFile" accept="image/*" style="display:none" onchange="vpoPhotoPick(this,'front')"/>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-outline btn-sm" id="vpoFrontBtn" onclick="document.getElementById('vpoFrontFile').click()">Upload photo</button>
-          <img id="vpoFrontImg" alt="" referrerpolicy="no-referrer" style="display:none;height:54px;border:1px solid var(--border);border-radius:6px"/>
-          <a href="#" id="vpoFrontClear" onclick="vpoPhotoClear('front');return false" style="display:none;font-size:12px;color:#b91c1c">Remove</a></div></div>
-      <div class="form-group"><label>Back image</label>
-        <input type="hidden" id="vpoBack"/><input type="file" id="vpoBackFile" accept="image/*" style="display:none" onchange="vpoPhotoPick(this,'back')"/>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-outline btn-sm" id="vpoBackBtn" onclick="document.getElementById('vpoBackFile').click()">Upload photo</button>
-          <img id="vpoBackImg" alt="" referrerpolicy="no-referrer" style="display:none;height:54px;border:1px solid var(--border);border-radius:6px"/>
-          <a href="#" id="vpoBackClear" onclick="vpoPhotoClear('back');return false" style="display:none;font-size:12px;color:#b91c1c">Remove</a></div></div>
-    </div>
     <div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground);margin:6px 0 4px">Particulars</div>
     <div style="overflow-x:auto">
-    <table class="vpo-lines" style="width:100%;min-width:1420px;border-collapse:collapse">
-      <thead><tr><th style="width:30px">#</th><th style="width:74px">Photo</th><th style="min-width:150px">Particular *</th><th style="width:124px">Barcode</th><th style="width:100px">HSN</th>
-        <th style="width:80px">Colour</th><th style="width:70px">Size</th><th style="width:130px">Design No.</th><th style="width:64px">Qty/Set</th>
-        <th style="width:70px">MRP</th><th style="width:84px">Quantity</th><th style="width:86px">Unit</th><th style="width:78px">Rate</th>
+    <table class="vpo-lines" style="width:100%;min-width:900px;border-collapse:collapse">
+      <thead><tr><th style="width:30px">#</th><th style="min-width:140px">Style No. *</th><th style="min-width:140px">Fabric</th>
+        <th style="width:80px">Colour</th><th style="width:70px">Size</th><th style="width:84px">Quantity</th><th style="width:78px">Rate</th>
         <th style="width:92px;text-align:right">Amount</th><th style="width:140px">Remarks</th><th style="width:34px"></th></tr></thead>
       <tbody id="vpoLines"></tbody>
     </table>

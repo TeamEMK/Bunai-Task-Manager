@@ -13,6 +13,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 
 ## Change Log
 
+### 2026-12-16 — Vendor PO form simplified: photos dropped, Fabric column added
+- Type: feature
+- What: Simplified the "New PO" particulars table per the client's actual process. Removed: the PO's own Front/Back image upload, the per-line photo picker, and the Barcode / HSN / Design No. / Qty-per-Set / MRP / Unit columns. Renamed "Particular *" to "Style No. *". Added a new "Fabric" column right after Style No. The PDF's items table was updated the same way (Style No., Fabric, Colour, Size, Ord. Qty., Rate, Basic Amount) so a new PO's printout matches what was actually entered.
+- Why: The client's real line-item data for a PO is just the style, the fabric, colour/size and quantity/rate - the dropped fields were never filled in practice and the photo step duplicated the receive-goods QC photo already taken elsewhere.
+- Files: `backend/src/db/schema.js` (new `vendor_po_lines.fabric` column, widened), `backend/src/routes/vendorPo.routes.js` (line parsing/validation/INSERT/SELECT include `fabric`; dropped fields are still accepted and stored if sent, so an older PO's saved lines still read back whole, but the form no longer asks for them), `backend/src/services/vendorPoPdf.js` (items table columns), `frontend/app.html` (Particulars table header/width; Front/Back image fields removed from the New PO modal), `frontend/assets/app.js` (`vpoLineHtml`/`vpoSave`/`vpoOpen`/`vpoRecalc` updated; the six now-unused photo-upload functions - `vpoPhotoCellHtml`, `vpoUploadPhoto`, `vpoLinePhoto`, `vpoShowPhoto`, `vpoPhotoPick`, `vpoPhotoClear` - deleted).
+- DB/API impact: one additive column (`vendor_po_lines.fabric`). `POST`/`PUT /api/vendor-pos` lines no longer need `barcode`/`hsn`/`design_no`/`qty_per_set`/`mrp`/`unit`/`image_url`, and the PO body no longer needs `front_image`/`back_image` - all still accepted harmlessly if some other caller sends them. A PO made before this change still shows its stored photos and old field values when opened (the GET routes and PDF still read those columns), just not on the New PO form going forward.
+- Risks: low - purely a form/PDF simplification, no data loss (dropped columns stay in the DB). The `/api/vendor-pos/image` upload endpoint is now unused by this form but left in place, harmless.
+- How to test: Verified against the local server - created a vendor and a PO with a Style No., Fabric, Colour, Size, Qty and Rate (no photos, no barcode/HSN/etc.), confirmed the detail GET returns `fabric` correctly and the totals compute right, then downloaded the PDF and confirmed its table shows Style No./Fabric/Colour/Size/Ord. Qty./Rate/Basic Amount with no blank Barcode/HSN/MRP columns. Test PO and vendor deleted afterward.
+- Status: done
+
 <!-- Newest entry on top. Template:
 ### YYYY-MM-DD — short title
 - Type: feature | fix | refactor | chore

@@ -66,16 +66,18 @@ async function fromBody(b) {
   const date = isYmd(b.po_date) ? b.po_date : TODAY_IST();
   const lines = [];
   (Array.isArray(b.lines) ? b.lines : []).slice(0, 500).forEach((l, i) => {
-    const particular = clip(l.particular, 255), remarks = clip(l.remarks, 500);
+    const particular = clip(l.particular, 255), fabric = clip(l.fabric, 255), remarks = clip(l.remarks, 500);
+    // Barcode, HSN, design no. and qty/set are kept only so an older PO's saved
+    // lines still read back whole - the form no longer asks for them.
     const text = { barcode: clip(l.barcode, 60), hsn: clip(l.hsn, 20), colour: clip(l.colour, 60), size: clip(l.size, 40), design_no: clip(l.design_no, 80) };
     const qty = qtyOf(l.qty), qtyPerSet = qtyOf(l.qty_per_set), mrp = moneyOf(l.mrp), rate = moneyOf(l.rate);
     // A row left empty is not a particular.
-    if (!particular && !remarks && qty === null && rate === null && !Object.values(text).some(Boolean) && !linkOf(l.image_url)) return;
-    if (!particular) throw httpError(400, 'Line ' + (i + 1) + ': write the particular.');
+    if (!particular && !fabric && !remarks && qty === null && rate === null && !Object.values(text).some(Boolean) && !linkOf(l.image_url)) return;
+    if (!particular) throw httpError(400, 'Line ' + (i + 1) + ': write the style no.');
     for (const [name, v] of [['quantity', qty], ['qty per set', qtyPerSet], ['MRP', mrp], ['rate', rate]]) {
       if (Number.isNaN(v)) throw httpError(400, 'Line ' + (i + 1) + ': the ' + name + ' is not a number.');
     }
-    lines.push({ particular, ...text, image_url: linkOf(l.image_url), qty_per_set: qtyPerSet, mrp, qty, unit: UNITS.includes(l.unit) ? l.unit : '', rate,
+    lines.push({ particular, fabric, ...text, image_url: linkOf(l.image_url), qty_per_set: qtyPerSet, mrp, qty, unit: UNITS.includes(l.unit) ? l.unit : '', rate,
       amount: qty != null && rate != null ? round2(qty * rate) : null, remarks });
   });
   if (!lines.length) throw httpError(400, 'Add at least one particular.');
@@ -106,9 +108,9 @@ async function fromBody(b) {
 async function writeLines(poId, lines) {
   await db.query('DELETE FROM vendor_po_lines WHERE po_id = ?', [poId]);
   await db.query(
-    `INSERT INTO vendor_po_lines (po_id, position, particular, barcode, hsn, colour, size, design_no, qty_per_set, mrp,
+    `INSERT INTO vendor_po_lines (po_id, position, particular, fabric, barcode, hsn, colour, size, design_no, qty_per_set, mrp,
                                   qty, unit, rate, amount, remarks, image_url) VALUES ?`,
-    [lines.map((l, i) => [poId, i + 1, l.particular, l.barcode, l.hsn, l.colour, l.size, l.design_no, l.qty_per_set, l.mrp,
+    [lines.map((l, i) => [poId, i + 1, l.particular, l.fabric, l.barcode, l.hsn, l.colour, l.size, l.design_no, l.qty_per_set, l.mrp,
       l.qty, l.unit, l.rate, l.amount, l.remarks, l.image_url])]);
 }
 
@@ -142,7 +144,7 @@ router.get('/vendor-pos/:id', requireAuth, PAGE, asyncRoute(async (req, res) => 
             DATE_FORMAT(p.updated_at + INTERVAL 330 MINUTE, '%e %b %Y, %l:%i %p') AS updated
        FROM vendor_pos p WHERE p.id = ?`, [id]);
   if (!p) throw httpError(404, 'That PO is no longer on the list.');
-  const lines = await db.rows('SELECT particular, barcode, hsn, colour, size, design_no, qty_per_set, mrp, qty, unit, rate, amount, remarks, image_url FROM vendor_po_lines WHERE po_id = ? ORDER BY position, id', [id]);
+  const lines = await db.rows('SELECT particular, fabric, barcode, hsn, colour, size, design_no, qty_per_set, mrp, qty, unit, rate, amount, remarks, image_url FROM vendor_po_lines WHERE po_id = ? ORDER BY position, id', [id]);
   res.json({ ...p, total_qty: num(p.total_qty), gst_rate: num(p.gst_rate), subtotal: num(p.subtotal), gst_amount: num(p.gst_amount),
     round_off: num(p.round_off), net_amount: num(p.net_amount), lines: lines.map(l => ({ ...l, qty: num(l.qty), qty_per_set: num(l.qty_per_set), mrp: num(l.mrp), rate: num(l.rate), amount: num(l.amount) })) });
 }));
@@ -158,7 +160,7 @@ router.get('/vendor-pos/:id/pdf', requireAuth, PAGE, asyncRoute(async (req, res)
             p.notes, p.total_qty, v.address AS vendor_address, v.phone AS vendor_phone, v.gstin AS vendor_gstin
        FROM vendor_pos p LEFT JOIN vendor_book v ON v.id = p.vendor_id WHERE p.id = ?`, [id]);
   if (!p) throw httpError(404, 'That PO is no longer on the list.');
-  const lines = await db.rows('SELECT particular, barcode, hsn, colour, size, design_no, qty_per_set, mrp, qty, unit, rate, amount, remarks, image_url FROM vendor_po_lines WHERE po_id = ? ORDER BY position, id', [id]);
+  const lines = await db.rows('SELECT particular, fabric, barcode, hsn, colour, size, design_no, qty_per_set, mrp, qty, unit, rate, amount, remarks, image_url FROM vendor_po_lines WHERE po_id = ? ORDER BY position, id', [id]);
   const po = { ...p, total_qty: num(p.total_qty), gst_rate: num(p.gst_rate), subtotal: num(p.subtotal), gst_amount: num(p.gst_amount),
     round_off: num(p.round_off), net_amount: num(p.net_amount), lines: lines.map(l => ({ ...l, qty: num(l.qty), qty_per_set: num(l.qty_per_set), mrp: num(l.mrp), rate: num(l.rate), amount: num(l.amount) })) };
   const pdf = await vendorPoPdf.render(po);
