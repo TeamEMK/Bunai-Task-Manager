@@ -13080,7 +13080,7 @@ async function loadMulmulCosts() {
   // The whole row opens the product; the buttons do their own thing.
   const pgm = pgSlice('mc', MC.rows, [q, MC_BRAND].join('|'));
   body.innerHTML = pgm.rows.map(r => '<tr onclick="mcOpen(' + r.id + ')" style="cursor:pointer" title="Click to see this product\'s cost">'
-    + '<td style="font-weight:600">' + (bun && mcThumb(r.image_url)
+    + '<td style="font-weight:600">' + (mcThumb(r.image_url)
       ? '<img src="' + mcThumb(r.image_url, 120) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:36px;height:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px;border:1px solid var(--border)"/>' : '')
     + dtEscape(r.sku) + '</td>'
     + '<td>' + dtEscape(r.category || '—') + '</td>'
@@ -13336,10 +13336,9 @@ async function mcSave(btn) {
   }));
   const v = (id) => document.getElementById(id).value.trim();
   const body = { brand: MC_BRAND, sku: v('mcSku'), category: v('mcCategory'),
-    vendor_cost: v('mcVendorCost'), final_cost: v('mcFinalCost'), lines };
+    vendor_cost: v('mcVendorCost'), final_cost: v('mcFinalCost'), lines, image_url: v('mcImage') };
   if (mcHasSummary()) Object.assign(body, {
     overhead: v('mcOverhead'), overhead_type: v('mcOverheadType'), profit: v('mcProfit'), profit_type: v('mcProfitType'),
-    image_url: v('mcImage'),
   });
   if (!body.sku) { err.textContent = 'SKU is required.'; err.style.display = 'block'; return; }
   const done = hrmBusy(btn, 'Saving…');

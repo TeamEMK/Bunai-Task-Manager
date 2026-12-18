@@ -13,6 +13,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 
 ## Change Log
 
+### 2026-12-18 — Mulmul Product Cost can now have a photo too
+- Type: feature
+- What: Added the same "Image" upload (a photo of the product, uploaded to Drive and shown as a thumbnail in the list) that Bunai and Vendor Product Cost already had, to Mulmul Product Cost as well. The backend already stored and returned `image_url` for any brand - only the form and the list were hiding it for Mulmul.
+- Why: Client asked ("Add an option to add image in Mulmul Product Cost") over WhatsApp.
+- Files: `frontend/app.html` (moved the Image upload field out of the Bunai/Vendor-only `#mcBunSum` block into its own always-visible block, shown for every brand), `frontend/assets/app.js` (the list's photo thumbnail no longer gated to `bun` only; `mcSave()` now always sends `image_url`, not only when `mcHasSummary()`).
+- DB/API impact: none - `mulmul_costs.image_url` and the `/api/mulmul-costs/image` upload route already worked for any brand.
+- Risks: low, UI-only change; no data migration needed.
+- How to test: Verified against the local server - created a Mulmul product with an `image_url`, confirmed the detail GET and the list both return it. Test record deleted afterward.
+- Status: done
+
 ### 2026-12-16 — Vendor PO form simplified: photos dropped, Fabric column added
 - Type: feature
 - What: Simplified the "New PO" particulars table per the client's actual process. Removed: the PO's own Front/Back image upload, the per-line photo picker, and the Barcode / HSN / Design No. / Qty-per-Set / MRP / Unit columns. Renamed "Particular *" to "Style No. *". Added a new "Fabric" column right after Style No. The PDF's items table was updated the same way (Style No., Fabric, Colour, Size, Ord. Qty., Rate, Basic Amount) so a new PO's printout matches what was actually entered.
