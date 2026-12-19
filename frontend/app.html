@@ -2280,6 +2280,12 @@
       <div class="form-group"><label>Phone</label><input type="text" id="vbPhone" placeholder="9876543210"/></div>
       <div class="form-group"><label>Styles qty</label><input type="number" id="vbStyleQty" min="0" max="200" step="1" placeholder="0" oninput="vbStyleQty()"/></div>
     </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:400">
+        <input type="checkbox" id="vbBlacklisted" style="width:16px;height:16px;accent-color:#dc2626"/>
+        <span>Blacklisted <span style="color:var(--faint);font-weight:400">(shows a red mark on this vendor everywhere in the Vendor Name list)</span></span>
+      </label>
+    </div>
     <div id="vbStyles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"></div>
     <div id="vbMeta" style="font-size:11.5px;color:var(--faint);margin-top:10px"></div>
     <div id="vbErr" style="display:none;color:#dc2626;font-size:13px;margin-top:8px"></div>

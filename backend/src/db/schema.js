@@ -1471,6 +1471,8 @@ const COLUMNS = [
   ['stock_batches', 'receive_date', `DATE NULL AFTER inward_date`],
   ['stock_batches', 'grn_id', `INT NULL AFTER note`],
   ['vendor_book', 'gstin', `VARCHAR(20) NOT NULL DEFAULT '' AFTER company`],
+  // A blacklisted vendor shows a red mark in the Vendor Name list as soon as this is set (19 Dec 2026, Pooja's request).
+  ['vendor_book', 'blacklisted', `TINYINT(1) NOT NULL DEFAULT 0 AFTER phone`],
   ['vendor_pos', 'valid_from', `DATE NULL AFTER po_date`],
   ['vendor_pos', 'valid_upto', `DATE NULL AFTER valid_from`],
   ['vendor_pos', 'merchandiser', `VARCHAR(120) NOT NULL DEFAULT '' AFTER valid_upto`],

@@ -21,8 +21,9 @@ const PAGE = requirePage('vendors');
 // ── Edit history ("History" button) ──────────────────
 // The styles list is its own JSON blob, left out here - a style added or
 // removed is noise next to the vendor's own details changing.
-const LOG_COLS = ['vendor_name', 'company', 'gstin', 'address', 'phone'];
-const LOG_LABELS = { vendor_name: 'Vendor name', company: 'Company', gstin: 'GSTIN', address: 'Address', phone: 'Phone' };
+const LOG_COLS = ['vendor_name', 'company', 'gstin', 'address', 'phone', 'blacklisted'];
+const LOG_LABELS = { vendor_name: 'Vendor name', company: 'Company', gstin: 'GSTIN', address: 'Address', phone: 'Phone', blacklisted: 'Blacklisted' };
+const logShow = (c, v) => (c === 'blacklisted' ? (Number(v) ? 'Yes' : 'No') : undefined);
 
 async function whoAmI(req) {
   const me = await db.one('SELECT name FROM users WHERE id = ?', [req.session.userId]).catch(() => null);
@@ -41,6 +42,7 @@ function fromBody(b) {
     gstin: clip(b.gstin, 20).toUpperCase(),
     address: clip(b.address, 600),
     phone: clip(b.phone, 40),
+    blacklisted: b.blacklisted ? 1 : 0,
     styles: JSON.stringify(styles),
   };
 }
@@ -48,12 +50,12 @@ function fromBody(b) {
 const shape = (r) => {
   let styles = [];
   try { styles = JSON.parse(r.styles || '[]'); } catch (_) { /* a bad cell is no styles */ }
-  return { ...r, styles: Array.isArray(styles) ? styles : [], calls: Number(r.calls || 0) };
+  return { ...r, blacklisted: !!Number(r.blacklisted), styles: Array.isArray(styles) ? styles : [], calls: Number(r.calls || 0) };
 };
 
 router.get('/vendors', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const rows = await db.rows(
-    `SELECT v.id, v.vendor_name, v.company, v.gstin, v.address, v.phone, v.styles,
+    `SELECT v.id, v.vendor_name, v.company, v.gstin, v.address, v.phone, v.blacklisted, v.styles,
             DATE_FORMAT(v.updated_at + INTERVAL 330 MINUTE, '%e %b %Y') AS updated_at_ist,
             (SELECT COUNT(*) FROM vendor_calls c WHERE c.vendor_id = v.id) AS calls,
             (SELECT DATE_FORMAT(MAX(c.call_date), '%Y-%m-%d') FROM vendor_calls c WHERE c.vendor_id = v.id) AS last_call,
@@ -67,9 +69,9 @@ router.post('/vendors', requireAuth, PAGE, asyncRoute(async (req, res) => {
   const d = fromBody(req.body || {});
   if (!d.vendor_name) throw httpError(400, 'The vendor name is required');
   const [ins] = await db.query(
-    `INSERT INTO vendor_book (vendor_name, company, gstin, address, phone, styles, created_by, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, req.session.userId]);
+    `INSERT INTO vendor_book (vendor_name, company, gstin, address, phone, blacklisted, styles, created_by, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.blacklisted, d.styles, req.session.userId]);
   await logChange('vendor_book_log', 'vendor_id', ins.insertId, 'added', null, req.session.userId, await whoAmI(req));
   res.json({ id: ins.insertId });
 }));
@@ -80,10 +82,10 @@ router.put('/vendors/:id', requireAuth, PAGE, asyncRoute(async (req, res) => {
   if (!existing) throw httpError(404, 'That vendor no longer exists.');
   const d = fromBody(req.body || {});
   if (!d.vendor_name) throw httpError(400, 'The vendor name is required');
-  const changes = changesOf(LOG_COLS, LOG_LABELS, [], existing, d);
+  const changes = changesOf(LOG_COLS, LOG_LABELS, [], existing, d, logShow);
   const [r] = await db.query(
-    `UPDATE vendor_book SET vendor_name=?, company=?, gstin=?, address=?, phone=?, styles=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
-    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.styles, id]);
+    `UPDATE vendor_book SET vendor_name=?, company=?, gstin=?, address=?, phone=?, blacklisted=?, styles=?, updated_at=UTC_TIMESTAMP() WHERE id=?`,
+    [d.vendor_name, d.company, d.gstin, d.address, d.phone, d.blacklisted, d.styles, id]);
   if (!r.affectedRows) throw httpError(404, 'That vendor no longer exists.');
   if (changes.length) await logChange('vendor_book_log', 'vendor_id', id, 'edited', changes, req.session.userId, await whoAmI(req));
   res.json({ success: true });

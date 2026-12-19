@@ -13,6 +13,16 @@ Read this file first in every session. Use the Project Map below to find the rel
 
 ## Change Log
 
+### 2026-12-19 — Vendor Name: a "Blacklisted" option with a red mark
+- Type: feature
+- What: Added a "Blacklisted" checkbox to the Add/Edit Vendor form. Once ticked, the vendor shows a small red dot beside their name in the Vendor Name list, and a red "BLACKLISTED" badge next to their name when their detail view is opened. Tracked in Edit History like any other field (shows as "No" → "Yes").
+- Why: Pooja asked over WhatsApp - wants blacklisted vendors visibly flagged in the Vendor Name section.
+- Files: `backend/src/db/schema.js` (new `vendor_book.blacklisted` column, widened, default 0), `backend/src/routes/vendors.routes.js` (`fromBody`/`shape` read and return it, INSERT/UPDATE save it, added to the history `LOG_COLS` with a Yes/No `logShow`), `frontend/app.html` (checkbox in the vendor form), `frontend/assets/app.js` (`vbOpen`/`vbSave` read and send it; `vbDraw`'s list row shows the red dot; `vbView`'s title shows the red badge).
+- DB/API impact: one additive column, default 0 (not blacklisted) for every existing vendor. No other page reads this flag - it does not block picking a blacklisted vendor on a PO or elsewhere, by design; scope was the Vendor Name section only, as asked.
+- Risks: low, purely additive.
+- How to test: Verified against the local server - created a vendor, confirmed `blacklisted: false` by default, then edited it to `true` and confirmed the list/detail view reflect it and the history shows "Blacklisted: No → Yes". Test vendor deleted afterward.
+- Status: done
+
 ### 2026-12-18 — Mulmul Product Cost can now have a photo too
 - Type: feature
 - What: Added the same "Image" upload (a photo of the product, uploaded to Drive and shown as a thumbnail in the list) that Bunai and Vendor Product Cost already had, to Mulmul Product Cost as well. The backend already stored and returned `image_url` for any brand - only the form and the list were hiding it for Mulmul.

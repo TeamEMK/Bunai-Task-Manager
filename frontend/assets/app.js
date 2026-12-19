@@ -11159,7 +11159,7 @@ function vbDraw() {
     return;
   }
   body.innerHTML = rows.map(([v, i]) => `<tr onclick="vbView(${i})" style="cursor:pointer" title="Click to see everything about this vendor">
-    <td><b>${dtEscape(v.vendor_name)}</b></td>
+    <td><b>${dtEscape(v.vendor_name)}</b>${v.blacklisted ? ' <span title="Blacklisted" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#dc2626;vertical-align:middle;margin-left:4px"></span>' : ''}</td>
     <td>${dtEscape(v.company || '—')}</td>
     <td style="white-space:nowrap">${dtEscape(v.phone || '—')}</td>
     <td style="text-align:right">${v.styles.length}</td>
@@ -11190,6 +11190,7 @@ function vbOpen(idx) {
   document.getElementById('vbGstin').value = v ? (v.gstin || '') : '';
   document.getElementById('vbAddress').value = v ? v.address : '';
   document.getElementById('vbPhone').value = v ? v.phone : '';
+  document.getElementById('vbBlacklisted').checked = !!(v && v.blacklisted);
   document.getElementById('vbStyleQty').value = v ? v.styles.length : '';
   vbStyleQty(v ? v.styles : []);
   document.getElementById('vbMeta').innerHTML = v
@@ -11208,6 +11209,7 @@ async function vbSave(btn) {
     gstin: document.getElementById('vbGstin').value.trim(),
     address: document.getElementById('vbAddress').value.trim(),
     phone: document.getElementById('vbPhone').value.trim(),
+    blacklisted: document.getElementById('vbBlacklisted').checked,
     styles: [...document.querySelectorAll('#vbStyles input')].map(x => x.value.trim()),
   };
   if (!body.vendor_name) { err.textContent = 'The vendor name is required'; err.style.display = 'block'; return; }
@@ -11239,7 +11241,8 @@ async function vbView(idx, focusCall) {
   const sec = (t) => `<div style="margin:16px 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-deep)">${t}</div>`;
   const tel = vbTel(v.phone);
   VB_CUR = v;
-  document.getElementById('vbViewTitle').textContent = v.vendor_name;
+  document.getElementById('vbViewTitle').innerHTML = dtEscape(v.vendor_name)
+    + (v.blacklisted ? ' <span style="font-size:11px;font-weight:700;color:#dc2626;background:#fee2e2;border-radius:999px;padding:3px 9px;vertical-align:middle">BLACKLISTED</span>' : '');
   document.getElementById('vbViewBody').innerHTML =
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px">
       ${row('Vendor name', dtEscape(v.vendor_name))}${row('Vendor company', dtEscape(v.company))}
